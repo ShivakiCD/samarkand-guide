@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Путеводитель Самарканда - Исследуй город</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; background: #f5f5f5; }
+        .header { background: white; padding: 20px; border-bottom: 1px solid #e0e0e0; }
+        .header h1 { font-size: 28px; margin-bottom: 5px; }
+        .header p { color: #777; font-size: 13px; }
+        .status { display: inline-block; margin-top: 10px; padding: 8px 12px; background: #e8f5e9; color: #2e7d32; border-radius: 4px; font-size: 12px; font-weight: 600; }
+        .share-block { margin-top: 15px; background: #fff9c4; padding: 15px; border-radius: 8px; border-left: 4px solid #FBC02D; }
+        .container { display: grid; grid-template-columns: 300px 1fr 350px; gap: 20px; padding: 20px; max-width: 1600px; margin: 0 auto; }
+        .panel { background: white; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; display: flex; flex-direction: column; }
+        .panel h2 { font-size: 16px; font-weight: 600; margin-bottom: 15px; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+        input, select, textarea { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 5px; font-size: 13px; font-family: inherit; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: #666; background: #fafafa; }
+        textarea { min-height: 80px; resize: vertical; }
+        .btn { padding: 10px 16px; border: none; border-radius: 5px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; margin-top: 10px; }
+        .btn-primary { background: #333; color: white; width: 100%; }
+        .btn-primary:hover:not(:disabled) { background: #1a1a1a; }
+        .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+        .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 6px 10px; font-size: 11px; margin-right: 6px; margin-top: 8px; width: 100%; }
+        .btn-secondary:hover { background: #e8e8e8; }
+        .map-container { background: white; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; height: 600px; position: relative; }
+        #map { height: 100%; width: 100%; }
+        .map-hint { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); color: white; padding: 10px 15px; border-radius: 5px; font-size: 12px; z-index: 999; animation: fadeInOut 5s; }
+        @keyframes fadeInOut { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
+        .places-list { flex: 1; overflow-y: auto; max-height: 600px; }
+        .place-item { background: #f8f8f8; padding: 12px; margin-bottom: 8px; border-radius: 5px; border-left: 3px solid #ccc; cursor: pointer; transition: all 0.2s; }
+        .place-item:hover { background: #efefef; border-left-color: #333; }
+        .place-item.attraction { border-left-color: #8b7355; }
+        .place-detail { flex: 1; overflow-y: auto; margin-top: 20px; padding-top: 20px; border-top: 1px solid #e0e0e0; }
+        .place-detail h3 { font-size: 16px; margin-bottom: 12px; }
+        .place-detail-empty { color: #999; text-align: center; padding: 40px 20px; font-size: 13px; }
+        .detail-field { margin-bottom: 12px; }
+        .detail-label { font-size: 11px; color: #999; font-weight: 600; margin-bottom: 3px; }
+        .detail-value { font-size: 13px; color: #333; line-height: 1.6; }
+        .place-actions { display: flex; gap: 8px; margin-top: 12px; }
+        @media (max-width: 1200px) { .container { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .map-container { height: 400px; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🗺️ Путеводитель Самарканда</h1>
+        <p>Исследуй город. Добавляй места, смотри маршруты, находи лучшие локации.</p>
+        <div class="status">🟢 Готово к работе</div>
+        <div class="share-block" id="shareBlock"></div>
+    </div>
+
+    <div class="container">
+        <div class="panel">
+            <h2>➕ Добавить место</h2>
+            <form id="addForm">
+                <div class="form-group">
+                    <label>Название</label>
+                    <input type="text" id="formName" placeholder="Например, Шахизинда" required>
+                </div>
+                <div class="form-group">
+                    <label>Категория</label>
+                    <select id="formCategory" required>
+                        <option value="attraction">🏛️ Достопримечательность</option>
+                        <option value="food">🍽️ Еда и напитки</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Описание</label>
+                    <textarea id="formDescription" placeholder="Расскажи о месте..." required></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Рейтинг (1-5)</label>
+                    <input type="number" id="formRating" min="1" max="5" value="5" required>
+                </div>
+                <div class="form-group" id="coordinatesDisplay" style="display: none;">
+                    <label>📍 Координаты</label>
+                    <div id="coordText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px;"></div>
+                </div>
+                <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
+            </form>
+        </div>
+
+        <div class="map-container">
+            <div class="map-hint">👆 Кликни на место для добавления</div>
+            <div id="map"></div>
+        </div>
+
+        <div class="panel">
+            <h2>📍 Все места</h2>
+            <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
+            <div id="placeDetail" class="place-detail"><div class="place-detail-empty">Выбери место из списка</div></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script>
+        let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
+        let roomId = null, ownerCode = null, isOwner = false;
+
+        function generateRoomId() { return 'samarkand-' + Math.random().toString(36).substr(2, 9); }
+        function generateOwnerCode() { return 'OWNER-' + Math.random().toString(36).toUpperCase().substr(2, 8); }
+
+        function initRoom() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlRoom = urlParams.get('room');
+            if (urlRoom) {
+                roomId = urlRoom;
+                isOwner = false;
+            } else {
+                roomId = generateRoomId();
+                ownerCode = generateOwnerCode();
+                isOwner = true;
+                localStorage.setItem(roomId + '_ownerCode', ownerCode);
+            }
+            const savedCode = localStorage.getItem(roomId + '_ownerCode');
+            if (savedCode && !ownerCode) { ownerCode = savedCode; }
+            updateShareBlock();
+        }
+
+        function updateShareBlock() {
+            const shareBlock = document.getElementById('shareBlock');
+            if (!shareBlock) return;
+            if (!isOwner) {
+                shareBlock.innerHTML = `<div style="font-size: 12px; color: #999; padding: 10px; text-align: center;">📍 Подключен к комнате: ${roomId}</div>`;
+                return;
+            }
+            const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
+            shareBlock.innerHTML = `
+                <div style="font-size: 12px; font-weight: 600; color: #2e7d32; margin-bottom: 10px;">👑 ТЫ ВЛАДЕЛЕЦ</div>
+                <div style="background: white; padding: 10px; border-radius: 4px; border: 1px solid #FBC02D; margin-bottom: 10px;">
+                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">📋 Ссылка для друзей:</div>
+                    <div style="font-family: monospace; font-size: 11px; word-break: break-all;">${shareLink}</div>
+                </div>
+                <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">📋 Скопировать ссылку</button>
+                <div style="background: #f3e5f5; padding: 10px; border-radius: 4px; border-left: 4px solid #9C27B0; margin-top: 10px;">
+                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца:</div>
+                    <div style="background: white; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 12px; font-weight: 600; color: #9C27B0; border: 1px solid #9C27B0;">${ownerCode}</div>
+                </div>
+                <button class="btn btn-secondary" onclick="becomeOwner()">👑 Стать владельцем</button>
+            `;
+        }
+
+        function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
+        function becomeOwner() {
+            const code = prompt('Введи код владельца:');
+            if (code === ownerCode) { isOwner = true; alert('👑 Ты владелец!'); location.reload(); }
+            else if (code) { alert('❌ Неверный код!'); }
+        }
+
+        function loadPlaces() {
+            const saved = localStorage.getItem('samarkand_' + roomId);
+            if (saved) {
+                places = JSON.parse(saved);
+            } else {
+                places = [
+                    { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века. Построена по приказу Тимура в честь его победы в Индии.', lat: 39.6512, lng: 66.9847, rating: 5 },
+                    { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
+                ];
+                savePlaces();
+            }
+            renderPlaces();
+            updateMarkers();
+        }
+
+        function savePlaces() { localStorage.setItem('samarkand_' + roomId, JSON.stringify(places)); }
+
+        function renderPlaces() {
+            const list = document.getElementById('placesList');
+            if (places.length === 0) { list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое! 👇</div>'; return; }
+            list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
+        }
+
+        function selectPlace(id) {
+            const place = places.find(p => p.id === id);
+            if (!place) return;
+            buildRoute(place.lat, place.lng);
+            document.getElementById('placeDetail').innerHTML = `
+                <h3>${place.category === 'attraction' ? '🏛️' : '🍽️'} ${place.name}</h3>
+                <div class="detail-field"><div class="detail-label">Описание</div><div class="detail-value">${place.description}</div></div>
+                <div class="detail-field"><div class="detail-label">📍 Координаты</div><div class="detail-value" style="font-family: monospace; font-size: 12px;">${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}</div></div>
+                <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">⭐ ${place.rating}/5</div></div>
+                <div id="routeInfo"></div>
+                <div class="place-actions"><button class="btn btn-secondary" onclick="deletePlace(${place.id})">🗑️ Удалить</button></div>
+            `;
+            map.setView([place.lat, place.lng], 15);
+        }
+
+        function deletePlace(id) {
+            if (!confirm('Удалить это место?')) return;
+            places = places.filter(p => p.id !== id);
+            savePlaces();
+            renderPlaces();
+            updateMarkers();
+            document.getElementById('placeDetail').innerHTML = '<div class="place-detail-empty">Выбери место из списка</div>';
+        }
+
+        function buildRoute(destLat, destLng) {
+            if (window.routeLine) { map.removeLayer(window.routeLine); }
+            const startLat = userLocation ? userLocation.lat : 39.65;
+            const startLng = userLocation ? userLocation.lng : 66.98;
+            const url = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson`;
+            fetch(url)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.routes && data.routes[0]) {
+                        const route = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+                        window.routeLine = L.polyline(route, { color: '#667eea', weight: 5, opacity: 0.8 }).addTo(map);
+                        const bounds = L.latLngBounds(route);
+                        map.fitBounds(bounds, { padding: [50, 50] });
+                        const dist = (data.routes[0].distance / 1000).toFixed(1);
+                        const dur = Math.round(data.routes[0].duration / 60);
+                        document.getElementById('routeInfo').innerHTML = `<div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin-top: 10px;"><div style="font-size: 11px; color: #999; font-weight: 600;">📍 МАРШРУТ</div><div style="color: #2e7d32; font-weight: 600;">📏 ${dist} км | ⏱️ ${dur} мин</div></div>`;
+                    }
+                })
+                .catch(() => {
+                    window.routeLine = L.polyline([[startLat, startLng], [destLat, destLng]], { color: '#667eea', weight: 4, opacity: 0.8 }).addTo(map);
+                });
+        }
+
+        function updateMarkers() {
+            Object.values(markers).forEach(m => map.removeLayer(m));
+            markers = {};
+            places.forEach(p => {
+                const color = p.category === 'attraction' ? '#8b7355' : '#6b7a3a';
+                const marker = L.circleMarker([p.lat, p.lng], { radius: 8, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.8 }).addTo(map).bindPopup(`<strong>${p.name}</strong>`);
+                marker.on('click', () => selectPlace(p.id));
+                markers[p.id] = marker;
+            });
+        }
+
+        function getUserLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                        if (userMarker) map.removeLayer(userMarker);
+                        userMarker = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, fillColor: '#4285F4', color: '#fff', weight: 3, fillOpacity: 0.8 }).addTo(map).bindPopup('📍 Ты здесь');
+                    },
+                    () => { userLocation = { lat: 39.65, lng: 66.98 }; }
+                );
+            }
+        }
+
+        function initMap() {
+            map = L.map('map').setView([39.65, 66.98], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+            getUserLocation();
+            map.on('click', e => {
+                selectedCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+                document.getElementById('coordinatesDisplay').style.display = 'block';
+                document.getElementById('coordText').textContent = `📍 ${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`;
+                document.getElementById('submitBtn').disabled = false;
+                document.getElementById('submitBtn').textContent = '✅ Добавить место';
+            });
+        }
+
+        document.getElementById('addForm').addEventListener('submit', e => {
+            e.preventDefault();
+            if (!selectedCoords) { alert('Выбери место на карте!'); return; }
+            const newPlace = {
+                id: Date.now(),
+                name: document.getElementById('formName').value,
+                category: document.getElementById('formCategory').value,
+                description: document.getElementById('formDescription').value,
+                lat: selectedCoords.lat,
+                lng: selectedCoords.lng,
+                rating: parseInt(document.getElementById('formRating').value)
+            };
+            places.push(newPlace);
+            savePlaces();
+            renderPlaces();
+            updateMarkers();
+            e.target.reset();
+            document.getElementById('formRating').value = 5;
+            document.getElementById('coordinatesDisplay').style.display = 'none';
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('submitBtn').textContent = '👆 Кликни на карте';
+            selectedCoords = null;
+            alert('✅ Место добавлено!');
+        });
+
+        window.addEventListener('load', () => { initRoom(); initMap(); loadPlaces(); });
+    </script>
+</body>
+</html>

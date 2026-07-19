@@ -108,27 +108,60 @@
         function initRoom() {
             const urlParams = new URLSearchParams(window.location.search);
             const urlRoom = urlParams.get('room');
+            
             if (urlRoom) {
+                // Открыли по ссылке с параметром ?room=...
                 roomId = urlRoom;
                 isOwner = false;
+                
+                // Проверяем есть ли уже сохраненный код (если ты владелец)
+                const savedCode = localStorage.getItem(roomId + '_ownerCode');
+                if (savedCode) {
+                    isOwner = true;
+                }
             } else {
-                roomId = generateRoomId();
-                ownerCode = generateOwnerCode();
-                isOwner = true;
-                localStorage.setItem(roomId + '_ownerCode', ownerCode);
+                // Проверяем есть ли уже сохраненный roomId в localStorage
+                const savedRoomId = localStorage.getItem('currentRoomId');
+                
+                if (savedRoomId) {
+                    // Есть сохраненный roomId - используем его
+                    roomId = savedRoomId;
+                    isOwner = true;
+                } else {
+                    // Первый раз открываем файл - генерируем новый roomId
+                    roomId = generateRoomId();
+                    ownerCode = generateOwnerCode();
+                    isOwner = true;
+                    
+                    // Сохраняем roomId И код владельца локально
+                    localStorage.setItem('currentRoomId', roomId);
+                    localStorage.setItem(roomId + '_ownerCode', ownerCode);
+                    
+                    console.log('👑 Ты создатель путеводителя!');
+                    console.log('🔐 Код владельца:', ownerCode);
+                    console.log('📍 ID комнаты:', roomId);
+                }
             }
-            const savedCode = localStorage.getItem(roomId + '_ownerCode');
-            if (savedCode && !ownerCode) { ownerCode = savedCode; }
+            
             updateShareBlock();
         }
 
         function updateShareBlock() {
             const shareBlock = document.getElementById('shareBlock');
             if (!shareBlock) return;
+
             if (!isOwner) {
-                shareBlock.innerHTML = `<div style="font-size: 12px; color: #999; padding: 10px; text-align: center;">📍 Подключен к комнате: ${roomId}</div>`;
+                // Если НЕ владелец - показываем просто кнопку для входа
+                shareBlock.innerHTML = `
+                    <div style="font-size: 12px; color: #999; padding: 10px; text-align: center;">
+                        📍 Подключен к комнате
+                    </div>
+                    <button class="btn btn-secondary" onclick="becomeOwner()" style="width: 100%;">👑 Стать владельцем</button>
+                `;
                 return;
             }
+
+            // ТОЛЬКО ВЛАДЕЛЬЦУ показываем ссылку и КОД
             const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
             shareBlock.innerHTML = `
                 <div style="font-size: 12px; font-weight: 600; color: #2e7d32; margin-bottom: 10px;">👑 ТЫ ВЛАДЕЛЕЦ</div>
@@ -136,20 +169,28 @@
                     <div style="font-size: 11px; color: #666; margin-bottom: 5px;">📋 Ссылка для друзей:</div>
                     <div style="font-family: monospace; font-size: 11px; word-break: break-all;">${shareLink}</div>
                 </div>
-                <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">📋 Скопировать ссылку</button>
-                <div style="background: #f3e5f5; padding: 10px; border-radius: 4px; border-left: 4px solid #9C27B0; margin-top: 10px;">
-                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца:</div>
-                    <div style="background: white; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 12px; font-weight: 600; color: #9C27B0; border: 1px solid #9C27B0;">${ownerCode}</div>
+                <button class="btn btn-secondary" onclick="copyLink('${shareLink}')" style="width: 100%;">📋 Скопировать ссылку</button>
+                <div style="background: #fff3cd; padding: 10px; border-radius: 4px; border-left: 4px solid #FFC107; margin-top: 10px;">
+                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца (НЕ давай всем!):</div>
+                    <div style="background: white; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 13px; font-weight: 600; color: #d9534f; border: 1px solid #FFC107;">${ownerCode}</div>
+                    <div style="font-size: 10px; color: #666; margin-top: 5px;">⚠️ Этот код видно только тебе. Отправь его только другу если хочешь передать владение.</div>
                 </div>
-                <button class="btn btn-secondary" onclick="becomeOwner()">👑 Стать владельцем</button>
             `;
         }
 
         function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
         function becomeOwner() {
-            const code = prompt('Введи код владельца:');
-            if (code === ownerCode) { isOwner = true; alert('👑 Ты владелец!'); location.reload(); }
-            else if (code) { alert('❌ Неверный код!'); }
+            const code = prompt('🔐 Введи код владельца:');
+            if (!code) return;
+            
+            const savedCode = localStorage.getItem(roomId + '_ownerCode');
+            if (code === savedCode) {
+                isOwner = true;
+                alert('✅ Ты теперь владелец! Перезагружаю страницу...');
+                location.reload();
+            } else {
+                alert('❌ Неверный код владельца!');
+            }
         }
 
         function loadPlaces() {

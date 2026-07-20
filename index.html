@@ -1,3 +1,6 @@
+
+
+Samarkand guide · HTML
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -12,6 +15,7 @@
         .header h1 { font-size: 28px; margin-bottom: 5px; }
         .header p { color: #777; font-size: 13px; }
         .status { display: inline-block; margin-top: 10px; padding: 8px 12px; background: #e8f5e9; color: #2e7d32; border-radius: 4px; font-size: 12px; font-weight: 600; }
+        .status.offline { background: #ffebee; color: #c62828; }
         .share-block { margin-top: 15px; background: #fff9c4; padding: 15px; border-radius: 8px; border-left: 4px solid #FBC02D; }
         .container { display: grid; grid-template-columns: 300px 1fr 350px; gap: 20px; padding: 20px; max-width: 1600px; margin: 0 auto; }
         .panel { background: white; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; display: flex; flex-direction: column; }
@@ -25,7 +29,7 @@
         .btn-primary { background: #333; color: white; width: 100%; }
         .btn-primary:hover:not(:disabled) { background: #1a1a1a; }
         .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
-        .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 6px 10px; font-size: 11px; margin-right: 6px; margin-top: 8px; width: 100%; }
+        .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 6px 10px; font-size: 11px; margin-top: 8px; width: 100%; }
         .btn-secondary:hover { background: #e8e8e8; }
         .map-container { background: white; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; height: 600px; position: relative; }
         #map { height: 100%; width: 100%; }
@@ -50,10 +54,10 @@
     <div class="header">
         <h1>🗺️ Путеводитель Самарканда</h1>
         <p>Исследуй город. Добавляй места, смотри маршруты, находи лучшие локации.</p>
-        <div class="status">🟢 Готово к работе</div>
+        <div class="status" id="status">🟢 Подключение...</div>
         <div class="share-block" id="shareBlock"></div>
     </div>
-
+ 
     <div class="container">
         <div class="panel">
             <h2>➕ Добавить место</h2>
@@ -84,74 +88,95 @@
                 <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
             </form>
         </div>
-
+ 
         <div class="map-container">
             <div class="map-hint">👆 Кликни на место для добавления</div>
             <div id="map"></div>
         </div>
-
+ 
         <div class="panel">
             <h2>📍 Все места</h2>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
             <div id="placeDetail" class="place-detail"><div class="place-detail-empty">Выбери место из списка</div></div>
         </div>
     </div>
-
+ 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-database.js"></script>
     <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
+            authDomain: "samarkand-guide-cd998.firebaseapp.com",
+            databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "samarkand-guide-cd998",
+            storageBucket: "samarkand-guide-cd998.firebasestorage.app",
+            messagingSenderId: "134278860675",
+            appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
+        };
+ 
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let roomId = null, ownerCode = null, isOwner = false;
-
+        let db = null, firebaseReady = false;
+ 
         function generateRoomId() { return 'samarkand-' + Math.random().toString(36).substr(2, 9); }
         function generateOwnerCode() { return 'OWNER-' + Math.random().toString(36).toUpperCase().substr(2, 8); }
-
+ 
+        // Инициализация Firebase
+        try {
+            const app = firebase.initializeApp(firebaseConfig);
+            db = firebase.database(app);
+            firebaseReady = true;
+            console.log('✅ Firebase подключена');
+            updateStatus('🟢 Firebase подключена');
+        } catch (e) {
+            console.error('❌ Firebase ошибка:', e.message);
+            updateStatus('❌ Нет подключения');
+        }
+ 
+        function updateStatus(text) {
+            const status = document.getElementById('status');
+            if (status) status.textContent = text;
+        }
+ 
         function initRoom() {
             const urlParams = new URLSearchParams(window.location.search);
             const urlRoom = urlParams.get('room');
             
             if (urlRoom) {
-                // Открыли по ссылке с параметром ?room=...
                 roomId = urlRoom;
                 isOwner = false;
-                
-                // Проверяем есть ли уже сохраненный код (если ты владелец)
-                const savedCode = localStorage.getItem(roomId + '_ownerCode');
-                if (savedCode) {
-                    isOwner = true;
-                }
+                console.log('📍 Открыл ссылку. Комната:', roomId);
             } else {
-                // Проверяем есть ли уже сохраненный roomId в localStorage
-                const savedRoomId = localStorage.getItem('currentRoomId');
+                const savedRoomId = localStorage.getItem('samarkand_myRoomId');
                 
                 if (savedRoomId) {
-                    // Есть сохраненный roomId - используем его
                     roomId = savedRoomId;
+                    ownerCode = localStorage.getItem('samarkand_ownerCode');
                     isOwner = true;
+                    console.log('👑 Твой путеводитель');
                 } else {
-                    // Первый раз открываем файл - генерируем новый roomId
                     roomId = generateRoomId();
                     ownerCode = generateOwnerCode();
                     isOwner = true;
                     
-                    // Сохраняем roomId И код владельца локально
-                    localStorage.setItem('currentRoomId', roomId);
-                    localStorage.setItem(roomId + '_ownerCode', ownerCode);
+                    localStorage.setItem('samarkand_myRoomId', roomId);
+                    localStorage.setItem('samarkand_ownerCode', ownerCode);
                     
-                    console.log('👑 Ты создатель путеводителя!');
-                    console.log('🔐 Код владельца:', ownerCode);
-                    console.log('📍 ID комнаты:', roomId);
+                    console.log('👑 Создал новый путеводитель');
+                    console.log('🔐 Код:', ownerCode);
                 }
             }
             
             updateShareBlock();
+            if (firebaseReady) loadPlacesFromFirebase();
         }
-
+ 
         function updateShareBlock() {
             const shareBlock = document.getElementById('shareBlock');
             if (!shareBlock) return;
-
+ 
             if (!isOwner) {
-                // Если НЕ владелец - показываем просто кнопку для входа
                 shareBlock.innerHTML = `
                     <div style="font-size: 12px; color: #999; padding: 10px; text-align: center;">
                         📍 Подключен к комнате
@@ -160,8 +185,7 @@
                 `;
                 return;
             }
-
-            // ТОЛЬКО ВЛАДЕЛЬЦУ показываем ссылку и КОД
+ 
             const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
             shareBlock.innerHTML = `
                 <div style="font-size: 12px; font-weight: 600; color: #2e7d32; margin-bottom: 10px;">👑 ТЫ ВЛАДЕЛЕЦ</div>
@@ -171,51 +195,77 @@
                 </div>
                 <button class="btn btn-secondary" onclick="copyLink('${shareLink}')" style="width: 100%;">📋 Скопировать ссылку</button>
                 <div style="background: #fff3cd; padding: 10px; border-radius: 4px; border-left: 4px solid #FFC107; margin-top: 10px;">
-                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца (НЕ давай всем!):</div>
+                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца:</div>
                     <div style="background: white; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 13px; font-weight: 600; color: #d9534f; border: 1px solid #FFC107;">${ownerCode}</div>
-                    <div style="font-size: 10px; color: #666; margin-top: 5px;">⚠️ Этот код видно только тебе. Отправь его только другу если хочешь передать владение.</div>
+                    <div style="font-size: 10px; color: #666; margin-top: 5px;">⚠️ ТОЛЬКО ТЕБЕ видно</div>
                 </div>
             `;
         }
-
+ 
         function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
+        
         function becomeOwner() {
             const code = prompt('🔐 Введи код владельца:');
             if (!code) return;
             
-            const savedCode = localStorage.getItem(roomId + '_ownerCode');
+            const savedCode = localStorage.getItem('samarkand_ownerCode_' + roomId);
             if (code === savedCode) {
                 isOwner = true;
-                alert('✅ Ты теперь владелец! Перезагружаю страницу...');
+                alert('✅ Ты владелец!');
                 location.reload();
             } else {
-                alert('❌ Неверный код владельца!');
+                alert('❌ Неверный код!');
             }
         }
-
-        function loadPlaces() {
-            const saved = localStorage.getItem('samarkand_' + roomId);
-            if (saved) {
-                places = JSON.parse(saved);
-            } else {
-                places = [
-                    { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века. Построена по приказу Тимура в честь его победы в Индии.', lat: 39.6512, lng: 66.9847, rating: 5 },
-                    { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
-                ];
-                savePlaces();
-            }
-            renderPlaces();
-            updateMarkers();
+ 
+        function loadPlacesFromFirebase() {
+            const placesRef = db.ref('samarkand/' + roomId + '/places');
+            
+            placesRef.on('value', (snapshot) => {
+                places = [];
+                const data = snapshot.val();
+                if (data) {
+                    Object.values(data).forEach(place => {
+                        places.push(place);
+                    });
+                }
+                
+                if (places.length === 0) {
+                    // Добавляем дефолтные места если пусто
+                    const defaultPlaces = [
+                        { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века.', lat: 39.6512, lng: 66.9847, rating: 5 },
+                        { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
+                    ];
+                    defaultPlaces.forEach(p => {
+                        savePlaceToFirebase(p);
+                    });
+                }
+                
+                renderPlaces();
+                updateMarkers();
+                updateStatus('🟢 Firebase синхронизирована');
+            });
         }
-
-        function savePlaces() { localStorage.setItem('samarkand_' + roomId, JSON.stringify(places)); }
-
+ 
+        function savePlaceToFirebase(place) {
+            if (!firebaseReady) return;
+            db.ref('samarkand/' + roomId + '/places/' + place.id).set(place);
+        }
+ 
+        function deleteFromFirebase(id) {
+            if (!firebaseReady) return;
+            db.ref('samarkand/' + roomId + '/places/' + id).remove();
+        }
+ 
         function renderPlaces() {
             const list = document.getElementById('placesList');
-            if (places.length === 0) { list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое! 👇</div>'; return; }
+            if (places.length === 0) {
+                list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое! 👇</div>';
+                return;
+            }
             list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
         }
-
+ 
         function selectPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
@@ -230,16 +280,12 @@
             `;
             map.setView([place.lat, place.lng], 15);
         }
-
+ 
         function deletePlace(id) {
             if (!confirm('Удалить это место?')) return;
-            places = places.filter(p => p.id !== id);
-            savePlaces();
-            renderPlaces();
-            updateMarkers();
-            document.getElementById('placeDetail').innerHTML = '<div class="place-detail-empty">Выбери место из списка</div>';
+            deleteFromFirebase(id);
         }
-
+ 
         function buildRoute(destLat, destLng) {
             if (window.routeLine) { map.removeLayer(window.routeLine); }
             const startLat = userLocation ? userLocation.lat : 39.65;
@@ -262,7 +308,7 @@
                     window.routeLine = L.polyline([[startLat, startLng], [destLat, destLng]], { color: '#667eea', weight: 4, opacity: 0.8 }).addTo(map);
                 });
         }
-
+ 
         function updateMarkers() {
             Object.values(markers).forEach(m => map.removeLayer(m));
             markers = {};
@@ -273,7 +319,7 @@
                 markers[p.id] = marker;
             });
         }
-
+ 
         function getUserLocation() {
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
@@ -286,7 +332,7 @@
                 );
             }
         }
-
+ 
         function initMap() {
             map = L.map('map').setView([39.65, 66.98], 13);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
@@ -299,7 +345,7 @@
                 document.getElementById('submitBtn').textContent = '✅ Добавить место';
             });
         }
-
+ 
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
             if (!selectedCoords) { alert('Выбери место на карте!'); return; }
@@ -312,10 +358,7 @@
                 lng: selectedCoords.lng,
                 rating: parseInt(document.getElementById('formRating').value)
             };
-            places.push(newPlace);
-            savePlaces();
-            renderPlaces();
-            updateMarkers();
+            savePlaceToFirebase(newPlace);
             e.target.reset();
             document.getElementById('formRating').value = 5;
             document.getElementById('coordinatesDisplay').style.display = 'none';
@@ -324,8 +367,9 @@
             selectedCoords = null;
             alert('✅ Место добавлено!');
         });
-
-        window.addEventListener('load', () => { initRoom(); initMap(); loadPlaces(); });
+ 
+        window.addEventListener('load', () => { initMap(); initRoom(); });
     </script>
 </body>
 </html>
+ 

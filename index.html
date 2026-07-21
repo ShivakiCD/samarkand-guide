@@ -133,15 +133,16 @@
     <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-database.js"></script>
     <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
-            authDomain: "samarkand-guide-cd998.firebaseapp.com",
-            databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "samarkand-guide-cd998",
-            storageBucket: "samarkand-guide-cd998.firebasestorage.app",
-            messagingSenderId: "134278860675",
-            appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
-        };
+      const firebaseConfig = {
+  apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
+  authDomain: "samarkand-guide-cd998.firebaseapp.com",
+  databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "samarkand-guide-cd998",
+  storageBucket: "samarkand-guide-cd998.firebasestorage.app",
+  messagingSenderId: "134278860675",
+  appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
+};
+
 
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let roomId = null, ownerCode = null, isOwner = false;

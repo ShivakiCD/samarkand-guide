@@ -1,3 +1,6 @@
+
+
+Samarkand guide · HTML
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -72,7 +75,7 @@
         </div>
         <button class="header-btn" onclick="openShareModal()">👑 Поделиться</button>
     </div>
-
+ 
     <!-- Модальное окно -->
     <div class="modal" id="shareModal" onclick="closeShareModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
@@ -80,12 +83,12 @@
                 <h2>👑 Твой путеводитель</h2>
                 <button class="modal-close" onclick="closeShareModal()">✕</button>
             </div>
-
+ 
             <div id="ownerView"></div>
             <div id="guestView"></div>
         </div>
     </div>
-
+ 
     <div class="container">
         <div class="panel">
             <h2>➕ Добавить место</h2>
@@ -116,24 +119,24 @@
                 <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
             </form>
         </div>
-
+ 
         <div class="map-container">
             <div class="map-hint">👆 Кликни на место для добавления</div>
             <div id="map"></div>
         </div>
-
+ 
         <div class="panel">
             <h2>📍 Все места</h2>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
             <div id="placeDetail" class="place-detail"><div class="place-detail-empty">Выбери место из списка</div></div>
         </div>
     </div>
-
+ 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script>
-       const firebaseConfig = {
+        const firebaseConfig = {
   apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
   authDomain: "samarkand-guide-cd998.firebaseapp.com",
   databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
@@ -143,13 +146,14 @@
   appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
 };
 
+ 
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
-
+ 
         function generateRoomId() { return 'samarkand-' + Math.random().toString(36).substr(2, 9); }
         function generateOwnerCode() { return 'OWNER-' + Math.random().toString(36).toUpperCase().substr(2, 8); }
-
+ 
         // Инициализация Firebase
         try {
             const app = firebase.initializeApp(firebaseConfig);
@@ -161,12 +165,12 @@
             console.error('❌ Firebase ошибка:', e.message);
             updateStatus('❌ Нет подключения');
         }
-
+ 
         function updateStatus(text) {
             const status = document.getElementById('status');
             if (status) status.textContent = text;
         }
-
+ 
         function initRoom() {
             const urlParams = new URLSearchParams(window.location.search);
             const urlRoom = urlParams.get('room');
@@ -205,20 +209,20 @@
             updateShareBlock();
             if (firebaseReady) loadPlacesFromFirebase();
         }
-
+ 
         function openShareModal() {
             document.getElementById('shareModal').classList.add('active');
         }
-
+ 
         function closeShareModal(event) {
             if (event && event.target.id !== 'shareModal') return;
             document.getElementById('shareModal').classList.remove('active');
         }
-
+ 
         function updateShareBlock() {
             const ownerView = document.getElementById('ownerView');
             const guestView = document.getElementById('guestView');
-
+ 
             if (!isOwner) {
                 // Гость видит кнопку для входа
                 guestView.innerHTML = `
@@ -235,7 +239,7 @@
                 ownerView.innerHTML = '';
                 return;
             }
-
+ 
             // Владелец видит всё
             const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
             ownerView.innerHTML = `
@@ -246,7 +250,7 @@
                         <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">📋 Скопировать</button>
                     </div>
                 </div>
-
+ 
                 <div class="modal-section">
                     <h3>🔐 Код владельца (НЕ давай всем!)</h3>
                     <div class="modal-section-content">
@@ -259,7 +263,7 @@
             `;
             guestView.innerHTML = '';
         }
-
+ 
         function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
         
         function becomeOwner() {
@@ -278,9 +282,10 @@
                 }
             });
         }
-
+ 
         function loadPlacesFromFirebase() {
             const placesRef = db.ref('samarkand/' + roomId + '/places');
+            const seededRef = db.ref('samarkand/' + roomId + '/seeded');
             
             placesRef.on('value', (snapshot) => {
                 places = [];
@@ -291,7 +296,14 @@
                     });
                 }
                 
-                if (places.length === 0) {
+                renderPlaces();
+                updateMarkers();
+                updateStatus('🟢 Firebase синхронизирована');
+            });
+            
+            // Добавляем дефолтные места ТОЛЬКО ОДИН РАЗ (проверяем флаг seeded)
+            seededRef.once('value', (snapshot) => {
+                if (!snapshot.val()) {
                     const defaultPlaces = [
                         { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века.', lat: 39.6512, lng: 66.9847, rating: 5 },
                         { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
@@ -299,11 +311,8 @@
                     defaultPlaces.forEach(p => {
                         savePlaceToFirebase(p);
                     });
+                    seededRef.set(true);
                 }
-                
-                renderPlaces();
-                updateMarkers();
-                updateStatus('🟢 Firebase синхронизирована');
             });
             
             // Сохраняем код владельца в Firebase
@@ -311,17 +320,17 @@
                 db.ref('samarkand/' + roomId + '/ownerCode').set(ownerCode);
             }
         }
-
+ 
         function savePlaceToFirebase(place) {
             if (!firebaseReady) return;
             db.ref('samarkand/' + roomId + '/places/' + place.id).set(place);
         }
-
+ 
         function deleteFromFirebase(id) {
             if (!firebaseReady) return;
             db.ref('samarkand/' + roomId + '/places/' + id).remove();
         }
-
+ 
         function renderPlaces() {
             const list = document.getElementById('placesList');
             if (places.length === 0) {
@@ -330,7 +339,7 @@
             }
             list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
         }
-
+ 
         function selectPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
@@ -341,16 +350,67 @@
                 <div class="detail-field"><div class="detail-label">📍 Координаты</div><div class="detail-value" style="font-family: monospace; font-size: 12px;">${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}</div></div>
                 <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">⭐ ${place.rating}/5</div></div>
                 <div id="routeInfo"></div>
-                <div class="place-actions"><button class="btn btn-secondary" onclick="deletePlace(${place.id})">🗑️ Удалить</button></div>
+                <div class="place-actions">
+                    <button class="btn btn-secondary" onclick="editPlace(${place.id})" style="background: #e3f2fd; border-color: #90CAF9;">✏️ Изменить</button>
+                    <button class="btn btn-secondary" onclick="deletePlace(${place.id})">🗑️ Удалить</button>
+                </div>
             `;
             map.setView([place.lat, place.lng], 15);
         }
-
+ 
+        function editPlace(id) {
+            const place = places.find(p => p.id === id);
+            if (!place) return;
+ 
+            document.getElementById('placeDetail').innerHTML = `
+                <h3>✏️ Изменить место</h3>
+                <div class="form-group">
+                    <label>Название</label>
+                    <input type="text" id="editName" value="${place.name}">
+                </div>
+                <div class="form-group">
+                    <label>Категория</label>
+                    <select id="editCategory">
+                        <option value="attraction" ${place.category === 'attraction' ? 'selected' : ''}>🏛️ Достопримечательность</option>
+                        <option value="food" ${place.category === 'food' ? 'selected' : ''}>🍽️ Еда и напитки</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Описание</label>
+                    <textarea id="editDescription">${place.description}</textarea>
+                </div>
+                <div class="form-group">
+                    <label>Рейтинг (1-5)</label>
+                    <input type="number" id="editRating" min="1" max="5" value="${place.rating}">
+                </div>
+                <div class="place-actions">
+                    <button class="btn btn-primary" onclick="saveEdit(${place.id})">✅ Сохранить</button>
+                    <button class="btn btn-secondary" onclick="selectPlace(${place.id})">Отмена</button>
+                </div>
+            `;
+        }
+ 
+        function saveEdit(id) {
+            const place = places.find(p => p.id === id);
+            if (!place) return;
+ 
+            const updatedPlace = {
+                ...place,
+                name: document.getElementById('editName').value,
+                category: document.getElementById('editCategory').value,
+                description: document.getElementById('editDescription').value,
+                rating: parseInt(document.getElementById('editRating').value)
+            };
+ 
+            savePlaceToFirebase(updatedPlace);
+            selectPlace(id);
+        }
+ 
         function deletePlace(id) {
             if (!confirm('Удалить это место?')) return;
             deleteFromFirebase(id);
         }
-
+ 
         function buildRoute(destLat, destLng) {
             if (window.routeLine) { map.removeLayer(window.routeLine); }
             const startLat = userLocation ? userLocation.lat : 39.65;
@@ -373,7 +433,7 @@
                     window.routeLine = L.polyline([[startLat, startLng], [destLat, destLng]], { color: '#667eea', weight: 4, opacity: 0.8 }).addTo(map);
                 });
         }
-
+ 
         function updateMarkers() {
             Object.values(markers).forEach(m => map.removeLayer(m));
             markers = {};
@@ -384,7 +444,7 @@
                 markers[p.id] = marker;
             });
         }
-
+ 
         function getUserLocation() {
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
@@ -397,7 +457,7 @@
                 );
             }
         }
-
+ 
         function initMap() {
             map = L.map('map').setView([39.65, 66.98], 13);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
@@ -410,7 +470,7 @@
                 document.getElementById('submitBtn').textContent = '✅ Добавить место';
             });
         }
-
+ 
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
             if (!selectedCoords) { alert('Выбери место на карте!'); return; }
@@ -432,8 +492,9 @@
             selectedCoords = null;
             alert('✅ Место добавлено!');
         });
-
+ 
         window.addEventListener('load', () => { initMap(); initRoom(); });
     </script>
 </body>
 </html>
+ 

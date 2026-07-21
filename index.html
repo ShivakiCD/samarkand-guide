@@ -1,12 +1,25 @@
 
-
-Samarkand guide · HTML
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Путеводитель Самарканда - Исследуй город</title>
+    <title>Путеводитель по Самарканду — достопримечательности, маршруты, места</title>
+    
+    <!-- SEO мета-теги -->
+    <meta name="description" content="Интерактивный путеводитель по Самарканду: карта достопримечательностей, построение маршрутов, отзывы и рейтинги мест. Мечеть Биби-Ханум, Аль-Бухари и другие места города.">
+    <meta name="keywords" content="Самарканд, путеводитель, достопримечательности, туризм, Узбекистан, карта, маршрут, Биби-Ханум, экскурсия">
+    <meta name="author" content="Samarkand Guide">
+    <meta name="robots" content="index, follow">
+    
+    <meta name="google-site-verification" content="0yFgjZP2OFc6fvuhmUAJx4g_OU7hYZ8WP1bPeAzpHmM">
+    
+    <!-- Open Graph для соцсетей -->
+    <meta property="og:title" content="Путеводитель по Самарканду">
+    <meta property="og:description" content="Интерактивная карта достопримечательностей Самарканда с построением маршрутов">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="ru_RU">
+    
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -137,15 +150,14 @@ Samarkand guide · HTML
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script>
         const firebaseConfig = {
-  apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
-  authDomain: "samarkand-guide-cd998.firebaseapp.com",
-  databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "samarkand-guide-cd998",
-  storageBucket: "samarkand-guide-cd998.firebasestorage.app",
-  messagingSenderId: "134278860675",
-  appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
-};
-
+            apiKey: "AIzaSyDeDs5dAwhsLMS8_PNog6wJ0UgMcZHLzaI",
+            authDomain: "samarkand-guide-cd998.firebaseapp.com",
+            databaseURL: "https://samarkand-guide-cd998-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "samarkand-guide-cd998",
+            storageBucket: "samarkand-guide-cd998.firebasestorage.app",
+            messagingSenderId: "134278860675",
+            appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
+        };
  
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let roomId = null, ownerCode = null, isOwner = false;

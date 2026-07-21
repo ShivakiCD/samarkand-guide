@@ -1,6 +1,3 @@
-
-
-Samarkand guide · HTML
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -11,12 +8,28 @@ Samarkand guide · HTML
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; background: #f5f5f5; }
-        .header { background: white; padding: 20px; border-bottom: 1px solid #e0e0e0; }
+        .header { background: white; padding: 20px; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: flex-start; }
+        .header-left { flex: 1; }
         .header h1 { font-size: 28px; margin-bottom: 5px; }
         .header p { color: #777; font-size: 13px; }
         .status { display: inline-block; margin-top: 10px; padding: 8px 12px; background: #e8f5e9; color: #2e7d32; border-radius: 4px; font-size: 12px; font-weight: 600; }
-        .status.offline { background: #ffebee; color: #c62828; }
-        .share-block { margin-top: 15px; background: #fff9c4; padding: 15px; border-radius: 8px; border-left: 4px solid #FBC02D; }
+        .header-btn { background: #FFC107; color: #333; border: none; padding: 12px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .header-btn:hover { background: #FFB300; transform: scale(1.05); }
+        
+        /* Модальное окно */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+        .modal.active { display: flex; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 12px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .modal-header h2 { font-size: 20px; }
+        .modal-close { background: none; border: none; font-size: 28px; cursor: pointer; color: #999; }
+        .modal-close:hover { color: #333; }
+        .modal-section { margin-bottom: 20px; }
+        .modal-section h3 { font-size: 13px; font-weight: 600; color: #999; margin-bottom: 10px; }
+        .modal-section-content { background: #f5f5f5; padding: 12px; border-radius: 6px; border-left: 3px solid #FFC107; }
+        .code-display { background: white; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 14px; font-weight: 600; color: #d9534f; border: 1px solid #ddd; word-break: break-all; }
+        .link-display { background: white; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 12px; word-break: break-all; border: 1px solid #ddd; }
+        
         .container { display: grid; grid-template-columns: 300px 1fr 350px; gap: 20px; padding: 20px; max-width: 1600px; margin: 0 auto; }
         .panel { background: white; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; display: flex; flex-direction: column; }
         .panel h2 { font-size: 16px; font-weight: 600; margin-bottom: 15px; }
@@ -29,7 +42,7 @@ Samarkand guide · HTML
         .btn-primary { background: #333; color: white; width: 100%; }
         .btn-primary:hover:not(:disabled) { background: #1a1a1a; }
         .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
-        .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 6px 10px; font-size: 11px; margin-top: 8px; width: 100%; }
+        .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 8px 12px; font-size: 12px; margin-top: 8px; width: 100%; }
         .btn-secondary:hover { background: #e8e8e8; }
         .map-container { background: white; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; height: 600px; position: relative; }
         #map { height: 100%; width: 100%; }
@@ -47,17 +60,32 @@ Samarkand guide · HTML
         .detail-value { font-size: 13px; color: #333; line-height: 1.6; }
         .place-actions { display: flex; gap: 8px; margin-top: 12px; }
         @media (max-width: 1200px) { .container { grid-template-columns: 1fr 1fr; } }
-        @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .map-container { height: 400px; } }
+        @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .map-container { height: 400px; } .header { flex-direction: column; } .header-btn { margin-top: 10px; } }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>🗺️ Путеводитель Самарканда</h1>
-        <p>Исследуй город. Добавляй места, смотри маршруты, находи лучшие локации.</p>
-        <div class="status" id="status">🟢 Подключение...</div>
-        <div class="share-block" id="shareBlock"></div>
+        <div class="header-left">
+            <h1>🗺️ Путеводитель Самарканда</h1>
+            <p>Исследуй город. Добавляй места, смотри маршруты, находи лучшие локации.</p>
+            <div class="status" id="status">🟢 Подключение...</div>
+        </div>
+        <button class="header-btn" onclick="openShareModal()">👑 Поделиться</button>
     </div>
- 
+
+    <!-- Модальное окно -->
+    <div class="modal" id="shareModal" onclick="closeShareModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2>👑 Твой путеводитель</h2>
+                <button class="modal-close" onclick="closeShareModal()">✕</button>
+            </div>
+
+            <div id="ownerView"></div>
+            <div id="guestView"></div>
+        </div>
+    </div>
+
     <div class="container">
         <div class="panel">
             <h2>➕ Добавить место</h2>
@@ -88,19 +116,19 @@ Samarkand guide · HTML
                 <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
             </form>
         </div>
- 
+
         <div class="map-container">
             <div class="map-hint">👆 Кликни на место для добавления</div>
             <div id="map"></div>
         </div>
- 
+
         <div class="panel">
             <h2>📍 Все места</h2>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
             <div id="placeDetail" class="place-detail"><div class="place-detail-empty">Выбери место из списка</div></div>
         </div>
     </div>
- 
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-database.js"></script>
@@ -114,14 +142,14 @@ Samarkand guide · HTML
             messagingSenderId: "134278860675",
             appId: "1:134278860675:web:dd7d82dfad1f5e80f7b0b6"
         };
- 
+
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
- 
+
         function generateRoomId() { return 'samarkand-' + Math.random().toString(36).substr(2, 9); }
         function generateOwnerCode() { return 'OWNER-' + Math.random().toString(36).toUpperCase().substr(2, 8); }
- 
+
         // Инициализация Firebase
         try {
             const app = firebase.initializeApp(firebaseConfig);
@@ -133,91 +161,124 @@ Samarkand guide · HTML
             console.error('❌ Firebase ошибка:', e.message);
             updateStatus('❌ Нет подключения');
         }
- 
+
         function updateStatus(text) {
             const status = document.getElementById('status');
             if (status) status.textContent = text;
         }
- 
+
         function initRoom() {
             const urlParams = new URLSearchParams(window.location.search);
             const urlRoom = urlParams.get('room');
             
             if (urlRoom) {
+                // ОТКРЫЛ ПО ССЫЛКЕ ДРУГА → ТЫ НЕ ВЛАДЕЛЕЦ!
                 roomId = urlRoom;
                 isOwner = false;
-                console.log('📍 Открыл ссылку. Комната:', roomId);
+                ownerCode = null;
+                console.log('📍 Ты открыл ссылку от друга. Комната:', roomId);
             } else {
-                const savedRoomId = localStorage.getItem('samarkand_myRoomId');
+                // ПЕРВЫЙ РАЗ ОТКРЫВАЕШЬ САМ → ТЫ ВЛАДЕЛЕЦ
+                roomId = localStorage.getItem('samarkand_myRoomId');
+                ownerCode = localStorage.getItem('samarkand_ownerCode');
                 
-                if (savedRoomId) {
-                    roomId = savedRoomId;
-                    ownerCode = localStorage.getItem('samarkand_ownerCode');
-                    isOwner = true;
-                    console.log('👑 Твой путеводитель');
-                } else {
+                if (!roomId || !ownerCode) {
+                    // Первый раз когда-либо - генерируем новые
                     roomId = generateRoomId();
                     ownerCode = generateOwnerCode();
-                    isOwner = true;
                     
+                    // ВАЖНО: Сохраняем в localStorage СРАЗУ
                     localStorage.setItem('samarkand_myRoomId', roomId);
                     localStorage.setItem('samarkand_ownerCode', ownerCode);
                     
-                    console.log('👑 Создал новый путеводитель');
-                    console.log('🔐 Код:', ownerCode);
+                    console.log('👑 Создал новый путеводитель!');
+                    console.log('🔐 Мой код владельца:', ownerCode);
+                    console.log('📍 ID комнаты:', roomId);
+                } else {
+                    console.log('👑 Твой путеводитель загружен');
+                    console.log('🔐 Твой код:', ownerCode);
                 }
+                
+                isOwner = true;
             }
             
             updateShareBlock();
             if (firebaseReady) loadPlacesFromFirebase();
         }
- 
+
+        function openShareModal() {
+            document.getElementById('shareModal').classList.add('active');
+        }
+
+        function closeShareModal(event) {
+            if (event && event.target.id !== 'shareModal') return;
+            document.getElementById('shareModal').classList.remove('active');
+        }
+
         function updateShareBlock() {
-            const shareBlock = document.getElementById('shareBlock');
-            if (!shareBlock) return;
- 
+            const ownerView = document.getElementById('ownerView');
+            const guestView = document.getElementById('guestView');
+
             if (!isOwner) {
-                shareBlock.innerHTML = `
-                    <div style="font-size: 12px; color: #999; padding: 10px; text-align: center;">
-                        📍 Подключен к комнате
+                // Гость видит кнопку для входа
+                guestView.innerHTML = `
+                    <div class="modal-section">
+                        <h3>📍 Статус</h3>
+                        <div class="modal-section-content">
+                            <div style="text-align: center; padding: 10px;">
+                                Ты подключен к комнате путеводителя
+                            </div>
+                        </div>
                     </div>
-                    <button class="btn btn-secondary" onclick="becomeOwner()" style="width: 100%;">👑 Стать владельцем</button>
+                    <button class="btn btn-secondary" onclick="becomeOwner()" style="width: 100%; margin-top: 0;">👑 Стать владельцем</button>
                 `;
+                ownerView.innerHTML = '';
                 return;
             }
- 
+
+            // Владелец видит всё
             const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
-            shareBlock.innerHTML = `
-                <div style="font-size: 12px; font-weight: 600; color: #2e7d32; margin-bottom: 10px;">👑 ТЫ ВЛАДЕЛЕЦ</div>
-                <div style="background: white; padding: 10px; border-radius: 4px; border: 1px solid #FBC02D; margin-bottom: 10px;">
-                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">📋 Ссылка для друзей:</div>
-                    <div style="font-family: monospace; font-size: 11px; word-break: break-all;">${shareLink}</div>
+            ownerView.innerHTML = `
+                <div class="modal-section">
+                    <h3>📋 Ссылка для друзей</h3>
+                    <div class="modal-section-content">
+                        <div class="link-display">${shareLink}</div>
+                        <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">📋 Скопировать</button>
+                    </div>
                 </div>
-                <button class="btn btn-secondary" onclick="copyLink('${shareLink}')" style="width: 100%;">📋 Скопировать ссылку</button>
-                <div style="background: #fff3cd; padding: 10px; border-radius: 4px; border-left: 4px solid #FFC107; margin-top: 10px;">
-                    <div style="font-size: 11px; color: #666; margin-bottom: 5px;">🔐 Код владельца:</div>
-                    <div style="background: white; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 13px; font-weight: 600; color: #d9534f; border: 1px solid #FFC107;">${ownerCode}</div>
-                    <div style="font-size: 10px; color: #666; margin-top: 5px;">⚠️ ТОЛЬКО ТЕБЕ видно</div>
+
+                <div class="modal-section">
+                    <h3>🔐 Код владельца (НЕ давай всем!)</h3>
+                    <div class="modal-section-content">
+                        <div class="code-display">${ownerCode || 'LOADING...'}</div>
+                        <div style="font-size: 11px; color: #666; margin-top: 8px;">
+                            ⚠️ Этот код видно только тебе. Отправь его другу если хочешь передать владение.
+                        </div>
+                    </div>
                 </div>
             `;
+            guestView.innerHTML = '';
         }
- 
+
         function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
         
         function becomeOwner() {
             const code = prompt('🔐 Введи код владельца:');
             if (!code) return;
             
-            const savedCode = localStorage.getItem('samarkand_ownerCode_' + roomId);
-            if (code === savedCode) {
-                isOwner = true;
-                alert('✅ Ты владелец!');
-                location.reload();
-            } else {
-                alert('❌ Неверный код!');
-            }
+            // Загружаем код из Firebase (где его сохранил владелец)
+            db.ref('samarkand/' + roomId + '/ownerCode').once('value', (snapshot) => {
+                const correctCode = snapshot.val();
+                if (code === correctCode) {
+                    isOwner = true;
+                    alert('✅ Ты владелец!');
+                    location.reload();
+                } else {
+                    alert('❌ Неверный код!');
+                }
+            });
         }
- 
+
         function loadPlacesFromFirebase() {
             const placesRef = db.ref('samarkand/' + roomId + '/places');
             
@@ -231,7 +292,6 @@ Samarkand guide · HTML
                 }
                 
                 if (places.length === 0) {
-                    // Добавляем дефолтные места если пусто
                     const defaultPlaces = [
                         { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века.', lat: 39.6512, lng: 66.9847, rating: 5 },
                         { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
@@ -245,18 +305,23 @@ Samarkand guide · HTML
                 updateMarkers();
                 updateStatus('🟢 Firebase синхронизирована');
             });
+            
+            // Сохраняем код владельца в Firebase
+            if (isOwner && ownerCode) {
+                db.ref('samarkand/' + roomId + '/ownerCode').set(ownerCode);
+            }
         }
- 
+
         function savePlaceToFirebase(place) {
             if (!firebaseReady) return;
             db.ref('samarkand/' + roomId + '/places/' + place.id).set(place);
         }
- 
+
         function deleteFromFirebase(id) {
             if (!firebaseReady) return;
             db.ref('samarkand/' + roomId + '/places/' + id).remove();
         }
- 
+
         function renderPlaces() {
             const list = document.getElementById('placesList');
             if (places.length === 0) {
@@ -265,7 +330,7 @@ Samarkand guide · HTML
             }
             list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
         }
- 
+
         function selectPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
@@ -280,12 +345,12 @@ Samarkand guide · HTML
             `;
             map.setView([place.lat, place.lng], 15);
         }
- 
+
         function deletePlace(id) {
             if (!confirm('Удалить это место?')) return;
             deleteFromFirebase(id);
         }
- 
+
         function buildRoute(destLat, destLng) {
             if (window.routeLine) { map.removeLayer(window.routeLine); }
             const startLat = userLocation ? userLocation.lat : 39.65;
@@ -308,7 +373,7 @@ Samarkand guide · HTML
                     window.routeLine = L.polyline([[startLat, startLng], [destLat, destLng]], { color: '#667eea', weight: 4, opacity: 0.8 }).addTo(map);
                 });
         }
- 
+
         function updateMarkers() {
             Object.values(markers).forEach(m => map.removeLayer(m));
             markers = {};
@@ -319,7 +384,7 @@ Samarkand guide · HTML
                 markers[p.id] = marker;
             });
         }
- 
+
         function getUserLocation() {
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
@@ -332,7 +397,7 @@ Samarkand guide · HTML
                 );
             }
         }
- 
+
         function initMap() {
             map = L.map('map').setView([39.65, 66.98], 13);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
@@ -345,7 +410,7 @@ Samarkand guide · HTML
                 document.getElementById('submitBtn').textContent = '✅ Добавить место';
             });
         }
- 
+
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
             if (!selectedCoords) { alert('Выбери место на карте!'); return; }
@@ -367,9 +432,8 @@ Samarkand guide · HTML
             selectedCoords = null;
             alert('✅ Место добавлено!');
         });
- 
+
         window.addEventListener('load', () => { initMap(); initRoom(); });
     </script>
 </body>
 </html>
- 

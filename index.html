@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>unseen-samarkand</title>
+    <title>Путеводитель по Самарканду — достопримечательности, маршруты, места</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
@@ -11,10 +11,10 @@
     <!-- SEO мета-теги -->
     <meta name="description" content="Интерактивный путеводитель по Самарканду: карта достопримечательностей, построение маршрутов, отзывы и рейтинги мест. Мечеть Биби-Ханум, Аль-Бухари и другие места города.">
     <meta name="keywords" content="Самарканд, путеводитель, достопримечательности, туризм, Узбекистан, карта, маршрут, Биби-Ханум, экскурсия">
-    <meta name="author" content="Samarkand Guide">
+    <meta name="author" content="unseen-samarkand">
     <meta name="robots" content="index, follow">
     
-    <meta name="google-site-verification" content="0yFgjZP2OFc6fvuhmUAJx4g_OU7hYZ8WP1bPeAzpHmM">
+    <meta name="google-site-verification" content="z8A8hlx4lScbNSNgvAcXHy68er9uZ1dVhU3CF5eDmqY">
     
     <!-- Open Graph для соцсетей -->
     <meta property="og:title" content="Путеводитель по Самарканду">
@@ -186,42 +186,41 @@
         }
  
         function initRoom() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const urlRoom = urlParams.get('room');
-            
-            if (urlRoom) {
-                // ОТКРЫЛ ПО ССЫЛКЕ ДРУГА → ТЫ НЕ ВЛАДЕЛЕЦ!
-                roomId = urlRoom;
+            // ОДНА ФИКСИРОВАННАЯ КОМНАТА для всего сайта - все всегда видят одни данные,
+            // независимо от домена или устройства
+            roomId = 'main';
+            checkOwnership();
+        }
+ 
+        function checkOwnership() {
+            const myLocalCode = localStorage.getItem('samarkand_myOwnerCode');
+ 
+            if (!firebaseReady) {
                 isOwner = false;
-                ownerCode = null;
-                console.log('📍 Ты открыл ссылку от друга. Комната:', roomId);
-            } else {
-                // ПЕРВЫЙ РАЗ ОТКРЫВАЕШЬ САМ → ТЫ ВЛАДЕЛЕЦ
-                roomId = localStorage.getItem('samarkand_myRoomId');
-                ownerCode = localStorage.getItem('samarkand_ownerCode');
-                
-                if (!roomId || !ownerCode) {
-                    // Первый раз когда-либо - генерируем новые
-                    roomId = generateRoomId();
-                    ownerCode = generateOwnerCode();
-                    
-                    // ВАЖНО: Сохраняем в localStorage СРАЗУ
-                    localStorage.setItem('samarkand_myRoomId', roomId);
-                    localStorage.setItem('samarkand_ownerCode', ownerCode);
-                    
-                    console.log('👑 Создал новый путеводитель!');
-                    console.log('🔐 Мой код владельца:', ownerCode);
-                    console.log('📍 ID комнаты:', roomId);
-                } else {
-                    console.log('👑 Твой путеводитель загружен');
-                    console.log('🔐 Твой код:', ownerCode);
-                }
-                
-                isOwner = true;
+                updateShareBlock();
+                return;
             }
-            
-            updateShareBlock();
-            if (firebaseReady) loadPlacesFromFirebase();
+ 
+            db.ref('samarkand/' + roomId + '/ownerCode').once('value', (snapshot) => {
+                const firebaseCode = snapshot.val();
+ 
+                if (!firebaseCode) {
+                    // Владельца ещё ни у кого нет - становлюсь им первым
+                    ownerCode = generateOwnerCode();
+                    isOwner = true;
+                    localStorage.setItem('samarkand_myOwnerCode', ownerCode);
+                    db.ref('samarkand/' + roomId + '/ownerCode').set(ownerCode);
+                } else if (myLocalCode && myLocalCode === firebaseCode) {
+                    ownerCode = firebaseCode;
+                    isOwner = true;
+                } else {
+                    isOwner = false;
+                    ownerCode = null;
+                }
+ 
+                updateShareBlock();
+                loadPlacesFromFirebase();
+            });
         }
  
         function openShareModal() {
@@ -255,7 +254,7 @@
             }
  
             // Владелец видит всё
-            const shareLink = window.location.href.split('?')[0] + '?room=' + roomId;
+            const shareLink = window.location.origin + window.location.pathname;
             ownerView.innerHTML = `
                 <div class="modal-section">
                     <h3>📋 Ссылка для друзей</h3>
@@ -287,7 +286,8 @@
             // Загружаем код из Firebase (где его сохранил владелец)
             db.ref('samarkand/' + roomId + '/ownerCode').once('value', (snapshot) => {
                 const correctCode = snapshot.val();
-                if (code === correctCode) {
+                if (code.trim() === correctCode) {
+                    localStorage.setItem('samarkand_myOwnerCode', correctCode);
                     isOwner = true;
                     alert('✅ Ты владелец!');
                     location.reload();

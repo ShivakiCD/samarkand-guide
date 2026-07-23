@@ -86,10 +86,15 @@
         .photo-thumb-item img { width: 100%; height: 60px; object-fit: cover; border-radius: 5px; }
         .photo-thumb-remove { position: absolute; top: -4px; right: -4px; background: #d9534f; color: white; border: none; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; cursor: pointer; line-height: 1; }
         .photo-count { font-size: 11px; color: #999; margin-top: 4px; }
-        .photo-lightbox { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; }
+        .photo-lightbox { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; touch-action: pan-y; }
         .photo-lightbox.active { display: flex; }
-        .photo-lightbox img { max-width: 90%; max-height: 90%; border-radius: 8px; }
-        .photo-lightbox-close { position: absolute; top: 20px; right: 30px; color: white; font-size: 32px; cursor: pointer; }
+        .photo-lightbox img { max-width: 85%; max-height: 85%; border-radius: 8px; user-select: none; }
+        .photo-lightbox-close { position: absolute; top: 20px; right: 30px; color: white; font-size: 32px; cursor: pointer; z-index: 2001; }
+        .photo-lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.15); color: white; border: none; width: 48px; height: 48px; border-radius: 50%; font-size: 24px; cursor: pointer; z-index: 2001; display: flex; align-items: center; justify-content: center; }
+        .photo-lightbox-nav:hover { background: rgba(255,255,255,0.3); }
+        .photo-lightbox-prev { left: 15px; }
+        .photo-lightbox-next { right: 15px; }
+        .photo-lightbox-counter { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); color: white; font-size: 13px; background: rgba(0,0,0,0.4); padding: 4px 12px; border-radius: 12px; }
         .file-input-wrap { position: relative; }
         .file-input-btn { display: inline-block; padding: 8px 12px; background: #f0f0f0; border: 1px dashed #bbb; border-radius: 5px; font-size: 12px; cursor: pointer; text-align: center; width: 100%; }
         .file-input-btn:hover { background: #e8e8e8; }
@@ -123,9 +128,12 @@
     </div>
  
     <!-- Лайтбокс для просмотра фото -->
-    <div class="photo-lightbox" id="photoLightbox" onclick="closeLightbox()">
-        <span class="photo-lightbox-close">✕</span>
+    <div class="photo-lightbox" id="photoLightbox">
+        <span class="photo-lightbox-close" onclick="closeLightbox()">✕</span>
+        <button class="photo-lightbox-nav photo-lightbox-prev" onclick="prevLightboxPhoto(event)">‹</button>
         <img id="lightboxImg" src="">
+        <button class="photo-lightbox-nav photo-lightbox-next" onclick="nextLightboxPhoto(event)">›</button>
+        <div class="photo-lightbox-counter" id="lightboxCounter"></div>
     </div>
  
     <div class="container">
@@ -196,6 +204,7 @@
  
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let selectedAddress = null, selectedPhotos = [];
+        let currentGalleryPhotos = [];
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
  
@@ -393,8 +402,9 @@
             if (!place) return;
             buildRoute(place.lat, place.lng);
  
+            currentGalleryPhotos = place.photos || [];
             const photosHtml = (place.photos && place.photos.length > 0)
-                ? `<div class="photo-gallery">${place.photos.map(p => `<img src="${p}" onclick="openLightbox('${p}')">`).join('')}</div>`
+                ? `<div class="photo-gallery">${place.photos.map((p, i) => `<img src="${p}" onclick="openLightbox(currentGalleryPhotos, ${i})">`).join('')}</div>`
                 : '';
  
             document.getElementById('placeDetail').innerHTML = `
@@ -666,14 +676,73 @@
             if (countEl) countEl.textContent = `${photosArray.length} / 10 фото`;
         }
  
-        function openLightbox(src) {
-            document.getElementById('lightboxImg').src = src;
+        let lightboxPhotos = [];
+        let lightboxIndex = 0;
+ 
+        function openLightbox(photosArray, index) {
+            lightboxPhotos = photosArray;
+            lightboxIndex = index;
+            showLightboxPhoto();
             document.getElementById('photoLightbox').classList.add('active');
+        }
+ 
+        function showLightboxPhoto() {
+            document.getElementById('lightboxImg').src = lightboxPhotos[lightboxIndex];
+            const counter = document.getElementById('lightboxCounter');
+            const nav = document.querySelectorAll('.photo-lightbox-nav');
+            if (lightboxPhotos.length > 1) {
+                counter.textContent = `${lightboxIndex + 1} / ${lightboxPhotos.length}`;
+                counter.style.display = 'block';
+                nav.forEach(btn => btn.style.display = 'flex');
+            } else {
+                counter.style.display = 'none';
+                nav.forEach(btn => btn.style.display = 'none');
+            }
+        }
+ 
+        function nextLightboxPhoto(e) {
+            if (e) e.stopPropagation();
+            lightboxIndex = (lightboxIndex + 1) % lightboxPhotos.length;
+            showLightboxPhoto();
+        }
+ 
+        function prevLightboxPhoto(e) {
+            if (e) e.stopPropagation();
+            lightboxIndex = (lightboxIndex - 1 + lightboxPhotos.length) % lightboxPhotos.length;
+            showLightboxPhoto();
         }
  
         function closeLightbox() {
             document.getElementById('photoLightbox').classList.remove('active');
         }
+ 
+        // Клавиатура: стрелки влево/вправо, Escape для закрытия
+        document.addEventListener('keydown', e => {
+            const lb = document.getElementById('photoLightbox');
+            if (!lb.classList.contains('active')) return;
+            if (e.key === 'ArrowRight') nextLightboxPhoto();
+            if (e.key === 'ArrowLeft') prevLightboxPhoto();
+            if (e.key === 'Escape') closeLightbox();
+        });
+ 
+        // Свайп на телефоне
+        let touchStartX = 0;
+        const lightboxEl = document.getElementById('photoLightbox');
+        lightboxEl.addEventListener('touchstart', e => {
+            touchStartX = e.changedTouches[0].screenX;
+        });
+        lightboxEl.addEventListener('touchend', e => {
+            const touchEndX = e.changedTouches[0].screenX;
+            const diff = touchStartX - touchEndX;
+            if (Math.abs(diff) > 50) {
+                if (diff > 0) nextLightboxPhoto();
+                else prevLightboxPhoto();
+            }
+        });
+        // Клик по фону (не по фото и не по стрелкам) закрывает лайтбокс
+        lightboxEl.addEventListener('click', e => {
+            if (e.target === lightboxEl) closeLightbox();
+        });
  
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();

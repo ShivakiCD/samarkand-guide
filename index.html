@@ -79,6 +79,17 @@
         .place-actions { display: flex; gap: 8px; margin-top: 12px; }
         .photo-preview { width: 100%; max-height: 150px; object-fit: cover; border-radius: 6px; margin-top: 8px; display: none; }
         .place-photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
+        .photo-gallery { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; }
+        .photo-gallery img { width: 90px; height: 90px; object-fit: cover; border-radius: 6px; flex-shrink: 0; cursor: pointer; }
+        .photo-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+        .photo-thumb-item { position: relative; }
+        .photo-thumb-item img { width: 100%; height: 60px; object-fit: cover; border-radius: 5px; }
+        .photo-thumb-remove { position: absolute; top: -4px; right: -4px; background: #d9534f; color: white; border: none; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; cursor: pointer; line-height: 1; }
+        .photo-count { font-size: 11px; color: #999; margin-top: 4px; }
+        .photo-lightbox { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; }
+        .photo-lightbox.active { display: flex; }
+        .photo-lightbox img { max-width: 90%; max-height: 90%; border-radius: 8px; }
+        .photo-lightbox-close { position: absolute; top: 20px; right: 30px; color: white; font-size: 32px; cursor: pointer; }
         .file-input-wrap { position: relative; }
         .file-input-btn { display: inline-block; padding: 8px 12px; background: #f0f0f0; border: 1px dashed #bbb; border-radius: 5px; font-size: 12px; cursor: pointer; text-align: center; width: 100%; }
         .file-input-btn:hover { background: #e8e8e8; }
@@ -111,6 +122,12 @@
         </div>
     </div>
  
+    <!-- Лайтбокс для просмотра фото -->
+    <div class="photo-lightbox" id="photoLightbox" onclick="closeLightbox()">
+        <span class="photo-lightbox-close">✕</span>
+        <img id="lightboxImg" src="">
+    </div>
+ 
     <div class="container">
         <div class="panel">
             <h2>➕ Добавить место</h2>
@@ -135,12 +152,13 @@
                     <input type="number" id="formRating" min="1" max="5" value="5" required>
                 </div>
                 <div class="form-group">
-                    <label>📸 Фото (необязательно)</label>
+                    <label>📸 Фото (до 10 штук)</label>
                     <div class="file-input-wrap">
                         <label class="file-input-btn" for="formPhoto">📁 Выбрать фото</label>
-                        <input type="file" id="formPhoto" accept="image/*">
+                        <input type="file" id="formPhoto" accept="image/*" multiple>
                     </div>
-                    <img id="photoPreview" class="photo-preview">
+                    <div class="photo-thumbs" id="photoThumbs"></div>
+                    <div class="photo-count" id="photoCount"></div>
                 </div>
                 <div class="form-group" id="coordinatesDisplay" style="display: none;">
                     <label>📍 Адрес</label>
@@ -177,7 +195,7 @@
         };
  
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
-        let selectedAddress = null, selectedPhotoBase64 = null;
+        let selectedAddress = null, selectedPhotos = [];
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
  
@@ -375,10 +393,12 @@
             if (!place) return;
             buildRoute(place.lat, place.lng);
  
-            const photoHtml = place.photo ? `<img src="${place.photo}" class="place-photo" alt="${place.name}">` : '';
+            const photosHtml = (place.photos && place.photos.length > 0)
+                ? `<div class="photo-gallery">${place.photos.map(p => `<img src="${p}" onclick="openLightbox('${p}')">`).join('')}</div>`
+                : '';
  
             document.getElementById('placeDetail').innerHTML = `
-                ${photoHtml}
+                ${photosHtml}
                 <h3>${place.category === 'attraction' ? '🏛️' : '🍽️'} ${place.name}</h3>
                 <div class="detail-field"><div class="detail-label">Описание</div><div class="detail-value">${place.description}</div></div>
                 <div class="detail-field"><div class="detail-label">📍 Адрес</div><div class="detail-value" id="addressField-${place.id}">${place.address || '<span class="address-loading">Определяю адрес...</span>'}</div></div>
@@ -406,7 +426,7 @@
             const place = places.find(p => p.id === id);
             if (!place) return;
  
-            const photoPreviewHtml = place.photo ? `<img src="${place.photo}" class="photo-preview" style="display:block;" id="editPhotoPreview">` : `<img class="photo-preview" id="editPhotoPreview">`;
+            window.editPhotos = place.photos ? [...place.photos] : [];
  
             document.getElementById('placeDetail').innerHTML = `
                 <h3>✏️ Изменить место</h3>
@@ -430,12 +450,13 @@
                     <input type="number" id="editRating" min="1" max="5" value="${place.rating}">
                 </div>
                 <div class="form-group">
-                    <label>📸 Фото</label>
+                    <label>📸 Фото (до 10 штук)</label>
                     <div class="file-input-wrap">
-                        <label class="file-input-btn" for="editPhoto">📁 Заменить фото</label>
-                        <input type="file" id="editPhoto" accept="image/*">
+                        <label class="file-input-btn" for="editPhoto">📁 Добавить фото</label>
+                        <input type="file" id="editPhoto" accept="image/*" multiple>
                     </div>
-                    ${photoPreviewHtml}
+                    <div class="photo-thumbs" id="editPhotoThumbs"></div>
+                    <div class="photo-count" id="editPhotoCount"></div>
                 </div>
                 <div class="place-actions">
                     <button class="btn btn-primary" onclick="saveEdit(${place.id})">✅ Сохранить</button>
@@ -443,15 +464,32 @@
                 </div>
             `;
  
-            window.editPhotoBase64 = place.photo || null;
+            renderPhotoThumbs('editPhotoThumbs', 'editPhotoCount', window.editPhotos, removeEditPhoto);
+ 
             document.getElementById('editPhoto').addEventListener('change', async e => {
-                const file = e.target.files[0];
-                if (!file) return;
-                window.editPhotoBase64 = await compressImage(file);
-                const preview = document.getElementById('editPhotoPreview');
-                preview.src = window.editPhotoBase64;
-                preview.style.display = 'block';
+                const files = Array.from(e.target.files);
+                const spaceLeft = 10 - window.editPhotos.length;
+                if (spaceLeft <= 0) {
+                    alert('⚠️ Максимум 10 фото на одно место!');
+                    e.target.value = '';
+                    return;
+                }
+                const filesToAdd = files.slice(0, spaceLeft);
+                if (files.length > spaceLeft) {
+                    alert(`⚠️ Можно добавить ещё только ${spaceLeft} фото.`);
+                }
+                for (const file of filesToAdd) {
+                    const base64 = await compressImage(file);
+                    window.editPhotos.push(base64);
+                }
+                renderPhotoThumbs('editPhotoThumbs', 'editPhotoCount', window.editPhotos, removeEditPhoto);
+                e.target.value = '';
             });
+        }
+ 
+        function removeEditPhoto(index) {
+            window.editPhotos.splice(index, 1);
+            renderPhotoThumbs('editPhotoThumbs', 'editPhotoCount', window.editPhotos, removeEditPhoto);
         }
  
         function saveEdit(id) {
@@ -464,7 +502,7 @@
                 category: document.getElementById('editCategory').value,
                 description: document.getElementById('editDescription').value,
                 rating: parseInt(document.getElementById('editRating').value),
-                photo: window.editPhotoBase64 || null
+                photos: (window.editPhotos && window.editPhotos.length > 0) ? window.editPhotos : null
             };
  
             savePlaceToFirebase(updatedPlace);
@@ -591,13 +629,51 @@
         }
  
         document.getElementById('formPhoto').addEventListener('change', async e => {
-            const file = e.target.files[0];
-            if (!file) return;
-            selectedPhotoBase64 = await compressImage(file);
-            const preview = document.getElementById('photoPreview');
-            preview.src = selectedPhotoBase64;
-            preview.style.display = 'block';
+            const files = Array.from(e.target.files);
+            const spaceLeft = 10 - selectedPhotos.length;
+            if (spaceLeft <= 0) {
+                alert('⚠️ Максимум 10 фото на одно место!');
+                e.target.value = '';
+                return;
+            }
+            const filesToAdd = files.slice(0, spaceLeft);
+            if (files.length > spaceLeft) {
+                alert(`⚠️ Можно добавить ещё только ${spaceLeft} фото. Добавлены первые ${spaceLeft}.`);
+            }
+            for (const file of filesToAdd) {
+                const base64 = await compressImage(file);
+                selectedPhotos.push(base64);
+            }
+            renderPhotoThumbs('photoThumbs', 'photoCount', selectedPhotos, removeSelectedPhoto);
+            e.target.value = '';
         });
+ 
+        function removeSelectedPhoto(index) {
+            selectedPhotos.splice(index, 1);
+            renderPhotoThumbs('photoThumbs', 'photoCount', selectedPhotos, removeSelectedPhoto);
+        }
+ 
+        function renderPhotoThumbs(thumbsId, countId, photosArray, removeFn) {
+            const thumbsEl = document.getElementById(thumbsId);
+            const countEl = document.getElementById(countId);
+            if (!thumbsEl) return;
+            thumbsEl.innerHTML = photosArray.map((photo, i) => `
+                <div class="photo-thumb-item">
+                    <img src="${photo}">
+                    <button type="button" class="photo-thumb-remove" onclick="${removeFn.name}(${i})">✕</button>
+                </div>
+            `).join('');
+            if (countEl) countEl.textContent = `${photosArray.length} / 10 фото`;
+        }
+ 
+        function openLightbox(src) {
+            document.getElementById('lightboxImg').src = src;
+            document.getElementById('photoLightbox').classList.add('active');
+        }
+ 
+        function closeLightbox() {
+            document.getElementById('photoLightbox').classList.remove('active');
+        }
  
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
@@ -610,19 +686,20 @@
                 lat: selectedCoords.lat,
                 lng: selectedCoords.lng,
                 address: selectedAddress || null,
-                photo: selectedPhotoBase64 || null,
+                photos: selectedPhotos.length > 0 ? selectedPhotos : null,
                 rating: parseInt(document.getElementById('formRating').value)
             };
             savePlaceToFirebase(newPlace);
             e.target.reset();
             document.getElementById('formRating').value = 5;
             document.getElementById('coordinatesDisplay').style.display = 'none';
-            document.getElementById('photoPreview').style.display = 'none';
+            document.getElementById('photoThumbs').innerHTML = '';
+            document.getElementById('photoCount').textContent = '';
             document.getElementById('submitBtn').disabled = true;
             document.getElementById('submitBtn').textContent = '👆 Кликни на карте';
             selectedCoords = null;
             selectedAddress = null;
-            selectedPhotoBase64 = null;
+            selectedPhotos = [];
             alert('✅ Место добавлено!');
         });
  

@@ -11,7 +11,7 @@
     <!-- SEO мета-теги -->
     <meta name="description" content="Интерактивный путеводитель по Самарканду: карта достопримечательностей, построение маршрутов, отзывы и рейтинги мест. Мечеть Биби-Ханум, Аль-Бухари и другие места города.">
     <meta name="keywords" content="Самарканд, путеводитель, достопримечательности, туризм, Узбекистан, карта, маршрут, Биби-Ханум, экскурсия">
-    <meta name="author" content="unseen-samarkand">
+    <meta name="author" content="Samarkand Guide">
     <meta name="robots" content="index, follow">
     
     <meta name="google-site-verification" content="z8A8hlx4lScbNSNgvAcXHy68er9uZ1dVhU3CF5eDmqY">
@@ -77,6 +77,13 @@
         .detail-label { font-size: 11px; color: #999; font-weight: 600; margin-bottom: 3px; }
         .detail-value { font-size: 13px; color: #333; line-height: 1.6; }
         .place-actions { display: flex; gap: 8px; margin-top: 12px; }
+        .photo-preview { width: 100%; max-height: 150px; object-fit: cover; border-radius: 6px; margin-top: 8px; display: none; }
+        .place-photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
+        .file-input-wrap { position: relative; }
+        .file-input-btn { display: inline-block; padding: 8px 12px; background: #f0f0f0; border: 1px dashed #bbb; border-radius: 5px; font-size: 12px; cursor: pointer; text-align: center; width: 100%; }
+        .file-input-btn:hover { background: #e8e8e8; }
+        input[type="file"] { display: none; }
+        .address-loading { color: #999; font-style: italic; }
         @media (max-width: 1200px) { .container { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .map-container { height: 400px; } .header { flex-direction: column; } .header-btn { margin-top: 10px; } }
     </style>
@@ -127,8 +134,16 @@
                     <label>Рейтинг (1-5)</label>
                     <input type="number" id="formRating" min="1" max="5" value="5" required>
                 </div>
+                <div class="form-group">
+                    <label>📸 Фото (необязательно)</label>
+                    <div class="file-input-wrap">
+                        <label class="file-input-btn" for="formPhoto">📁 Выбрать фото</label>
+                        <input type="file" id="formPhoto" accept="image/*">
+                    </div>
+                    <img id="photoPreview" class="photo-preview">
+                </div>
                 <div class="form-group" id="coordinatesDisplay" style="display: none;">
-                    <label>📍 Координаты</label>
+                    <label>📍 Адрес</label>
                     <div id="coordText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px;"></div>
                 </div>
                 <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
@@ -162,6 +177,7 @@
         };
  
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
+        let selectedAddress = null, selectedPhotoBase64 = null;
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
  
@@ -358,10 +374,14 @@
             const place = places.find(p => p.id === id);
             if (!place) return;
             buildRoute(place.lat, place.lng);
+ 
+            const photoHtml = place.photo ? `<img src="${place.photo}" class="place-photo" alt="${place.name}">` : '';
+ 
             document.getElementById('placeDetail').innerHTML = `
+                ${photoHtml}
                 <h3>${place.category === 'attraction' ? '🏛️' : '🍽️'} ${place.name}</h3>
                 <div class="detail-field"><div class="detail-label">Описание</div><div class="detail-value">${place.description}</div></div>
-                <div class="detail-field"><div class="detail-label">📍 Координаты</div><div class="detail-value" style="font-family: monospace; font-size: 12px;">${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}</div></div>
+                <div class="detail-field"><div class="detail-label">📍 Адрес</div><div class="detail-value" id="addressField-${place.id}">${place.address || '<span class="address-loading">Определяю адрес...</span>'}</div></div>
                 <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">⭐ ${place.rating}/5</div></div>
                 <div id="routeInfo"></div>
                 <div class="place-actions">
@@ -370,11 +390,23 @@
                 </div>
             `;
             map.setView([place.lat, place.lng], 15);
+ 
+            // Если адреса ещё нет (например, старые дефолтные места) - определяем и сохраняем
+            if (!place.address) {
+                reverseGeocode(place.lat, place.lng).then(address => {
+                    place.address = address;
+                    const field = document.getElementById('addressField-' + place.id);
+                    if (field) field.textContent = address;
+                    savePlaceToFirebase(place);
+                });
+            }
         }
  
         function editPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
+ 
+            const photoPreviewHtml = place.photo ? `<img src="${place.photo}" class="photo-preview" style="display:block;" id="editPhotoPreview">` : `<img class="photo-preview" id="editPhotoPreview">`;
  
             document.getElementById('placeDetail').innerHTML = `
                 <h3>✏️ Изменить место</h3>
@@ -397,11 +429,29 @@
                     <label>Рейтинг (1-5)</label>
                     <input type="number" id="editRating" min="1" max="5" value="${place.rating}">
                 </div>
+                <div class="form-group">
+                    <label>📸 Фото</label>
+                    <div class="file-input-wrap">
+                        <label class="file-input-btn" for="editPhoto">📁 Заменить фото</label>
+                        <input type="file" id="editPhoto" accept="image/*">
+                    </div>
+                    ${photoPreviewHtml}
+                </div>
                 <div class="place-actions">
                     <button class="btn btn-primary" onclick="saveEdit(${place.id})">✅ Сохранить</button>
                     <button class="btn btn-secondary" onclick="selectPlace(${place.id})">Отмена</button>
                 </div>
             `;
+ 
+            window.editPhotoBase64 = place.photo || null;
+            document.getElementById('editPhoto').addEventListener('change', async e => {
+                const file = e.target.files[0];
+                if (!file) return;
+                window.editPhotoBase64 = await compressImage(file);
+                const preview = document.getElementById('editPhotoPreview');
+                preview.src = window.editPhotoBase64;
+                preview.style.display = 'block';
+            });
         }
  
         function saveEdit(id) {
@@ -413,7 +463,8 @@
                 name: document.getElementById('editName').value,
                 category: document.getElementById('editCategory').value,
                 description: document.getElementById('editDescription').value,
-                rating: parseInt(document.getElementById('editRating').value)
+                rating: parseInt(document.getElementById('editRating').value),
+                photo: window.editPhotoBase64 || null
             };
  
             savePlaceToFirebase(updatedPlace);
@@ -478,12 +529,75 @@
             getUserLocation();
             map.on('click', e => {
                 selectedCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+                selectedAddress = null;
                 document.getElementById('coordinatesDisplay').style.display = 'block';
-                document.getElementById('coordText').textContent = `📍 ${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`;
+                document.getElementById('coordText').innerHTML = '<span class="address-loading">Определяю адрес...</span>';
                 document.getElementById('submitBtn').disabled = false;
                 document.getElementById('submitBtn').textContent = '✅ Добавить место';
+ 
+                reverseGeocode(e.latlng.lat, e.latlng.lng).then(address => {
+                    selectedAddress = address;
+                    document.getElementById('coordText').textContent = '📍 ' + address;
+                });
             });
         }
+ 
+        // Обратное геокодирование: координаты -> адрес (улица, дом)
+        async function reverseGeocode(lat, lng) {
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ru&zoom=18`;
+                const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                const data = await response.json();
+                if (data && data.address) {
+                    const a = data.address;
+                    const parts = [];
+                    if (a.road) parts.push(a.road);
+                    if (a.house_number) parts.push(a.house_number);
+                    if (parts.length === 0 && a.neighbourhood) parts.push(a.neighbourhood);
+                    if (parts.length === 0 && a.suburb) parts.push(a.suburb);
+                    if (parts.length > 0) {
+                        return parts.join(', ');
+                    }
+                    return data.display_name ? data.display_name.split(',').slice(0, 2).join(',') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+                }
+                return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+            } catch (e) {
+                console.warn('⚠️ Не удалось определить адрес:', e);
+                return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+            }
+        }
+ 
+        // Сжатие и конвертация фото в base64
+        function compressImage(file, maxWidth = 900, quality = 0.7) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxWidth / img.width);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = img.width * scale;
+                        canvas.height = img.height * scale;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+ 
+        document.getElementById('formPhoto').addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            selectedPhotoBase64 = await compressImage(file);
+            const preview = document.getElementById('photoPreview');
+            preview.src = selectedPhotoBase64;
+            preview.style.display = 'block';
+        });
  
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
@@ -495,15 +609,20 @@
                 description: document.getElementById('formDescription').value,
                 lat: selectedCoords.lat,
                 lng: selectedCoords.lng,
+                address: selectedAddress || null,
+                photo: selectedPhotoBase64 || null,
                 rating: parseInt(document.getElementById('formRating').value)
             };
             savePlaceToFirebase(newPlace);
             e.target.reset();
             document.getElementById('formRating').value = 5;
             document.getElementById('coordinatesDisplay').style.display = 'none';
+            document.getElementById('photoPreview').style.display = 'none';
             document.getElementById('submitBtn').disabled = true;
             document.getElementById('submitBtn').textContent = '👆 Кликни на карте';
             selectedCoords = null;
+            selectedAddress = null;
+            selectedPhotoBase64 = null;
             alert('✅ Место добавлено!');
         });
  

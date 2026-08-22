@@ -66,6 +66,8 @@
         .map-container { background: white; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; height: 600px; position: relative; }
         #map { height: 100%; width: 100%; }
         .map-hint { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); color: white; padding: 10px 15px; border-radius: 5px; font-size: 12px; z-index: 999; animation: fadeInOut 5s; }
+        .follow-btn { position: absolute; bottom: 15px; right: 15px; z-index: 999; background: white; border: 1px solid #ddd; padding: 8px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+        .follow-btn.active-follow { background: #4285F4; color: white; border-color: #4285F4; }
         @keyframes fadeInOut { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
         .places-list { flex: 1; overflow-y: auto; max-height: 600px; }
         .place-item { background: #f8f8f8; padding: 12px; margin-bottom: 8px; border-radius: 5px; border-left: 3px solid #ccc; cursor: pointer; transition: all 0.2s; }
@@ -179,13 +181,21 @@
  
         <div class="map-container">
             <div class="map-hint">👆 Кликни на место для добавления</div>
+            <button class="follow-btn" id="followBtn" onclick="toggleFollowMode()">🎯 Следовать за мной</button>
             <div id="map"></div>
         </div>
  
         <div class="panel">
             <h2>📍 Все места</h2>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
-            <div id="placeDetail" class="place-detail"><div class="place-detail-empty">Выбери место из списка</div></div>
+        </div>
+    </div>
+ 
+    <!-- Модальное окно деталей места -->
+    <div class="modal" id="placeModal" onclick="closePlaceModal(event)">
+        <div class="modal-content" id="placeModalContent" onclick="event.stopPropagation()">
+            <button class="modal-close" onclick="closePlaceModal()" style="position: sticky; float: right; top: 0; z-index: 5;">✕</button>
+            <div id="placeDetail" class="place-detail" style="margin-top: 0; padding-top: 0; border-top: none;"><div class="place-detail-empty">Выбери место из списка</div></div>
         </div>
     </div>
  
@@ -206,6 +216,11 @@
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let selectedAddress = null, selectedPhotos = [];
         let currentGalleryPhotos = [];
+        let currentSelectedPlaceId = null;
+        let lastRouteCalcLocation = null;
+        let lastRouteCalcTime = 0;
+        let followMode = false;
+        let geoWatchId = null;
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
  
@@ -398,9 +413,21 @@
             list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
         }
  
+        function openPlaceModal() {
+            document.getElementById('placeModal').classList.add('active');
+        }
+ 
+        function closePlaceModal(event) {
+            if (event && event.target.id !== 'placeModal') return;
+            document.getElementById('placeModal').classList.remove('active');
+            currentSelectedPlaceId = null;
+            if (window.routeLine) { map.removeLayer(window.routeLine); window.routeLine = null; }
+        }
+ 
         function selectPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
+            currentSelectedPlaceId = id;
             buildRoute(place.lat, place.lng);
  
             currentGalleryPhotos = place.photos || [];
@@ -420,6 +447,7 @@
                     <button class="btn btn-secondary" onclick="deletePlace(${place.id})">🗑️ Удалить</button>
                 </div>
             `;
+            openPlaceModal();
             map.setView([place.lat, place.lng], 15);
  
             // Если адреса ещё нет (например, старые дефолтные места) - определяем и сохраняем
@@ -523,9 +551,10 @@
         function deletePlace(id) {
             if (!confirm('Удалить это место?')) return;
             deleteFromFirebase(id);
+            closePlaceModal();
         }
  
-        function buildRoute(destLat, destLng) {
+        function buildRoute(destLat, destLng, isFirstBuild = true) {
             if (window.routeLine) { map.removeLayer(window.routeLine); }
             const startLat = userLocation ? userLocation.lat : 39.65;
             const startLng = userLocation ? userLocation.lng : 66.98;
@@ -536,11 +565,18 @@
                     if (data.routes && data.routes[0]) {
                         const route = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
                         window.routeLine = L.polyline(route, { color: '#667eea', weight: 5, opacity: 0.8 }).addTo(map);
-                        const bounds = L.latLngBounds(route);
-                        map.fitBounds(bounds, { padding: [50, 50] });
+                        // Карту "прыгаем" только при первом построении маршрута,
+                        // при живых обновлениях (движении) - оставляем как есть, чтобы не дёргалось
+                        if (isFirstBuild) {
+                            const bounds = L.latLngBounds(route);
+                            map.fitBounds(bounds, { padding: [50, 50] });
+                        }
                         const dist = (data.routes[0].distance / 1000).toFixed(1);
                         const dur = Math.round(data.routes[0].duration / 60);
-                        document.getElementById('routeInfo').innerHTML = `<div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin-top: 10px;"><div style="font-size: 11px; color: #999; font-weight: 600;">📍 МАРШРУТ</div><div style="color: #2e7d32; font-weight: 600;">📏 ${dist} км | ⏱️ ${dur} мин</div></div>`;
+                        const routeInfoEl = document.getElementById('routeInfo');
+                        if (routeInfoEl) {
+                            routeInfoEl.innerHTML = `<div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin-top: 10px;"><div style="font-size: 11px; color: #999; font-weight: 600;">📍 МАРШРУТ ${isFirstBuild ? '' : '(обновлён)'}</div><div style="color: #2e7d32; font-weight: 600;">📏 ${dist} км | ⏱️ ${dur} мин</div></div>`;
+                        }
                     }
                 })
                 .catch(() => {
@@ -560,15 +596,73 @@
         }
  
         function getUserLocation() {
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    pos => {
-                        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                        if (userMarker) map.removeLayer(userMarker);
-                        userMarker = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, fillColor: '#4285F4', color: '#fff', weight: 3, fillOpacity: 0.8 }).addTo(map).bindPopup('📍 Ты здесь');
-                    },
-                    () => { userLocation = { lat: 39.65, lng: 66.98 }; }
-                );
+            if (!navigator.geolocation) return;
+ 
+            // watchPosition - следит за перемещением постоянно, как в навигаторе
+            geoWatchId = navigator.geolocation.watchPosition(
+                pos => {
+                    userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    updateUserMarker(pos.coords.heading);
+ 
+                    // Если открыт маршрут к месту - пересчитываем его по мере движения
+                    if (currentSelectedPlaceId !== null) {
+                        maybeRecalculateRoute();
+                    }
+ 
+                    // Режим "следовать за мной" - карта едет вместе с пользователем
+                    if (followMode) {
+                        map.setView([userLocation.lat, userLocation.lng], map.getZoom());
+                    }
+                },
+                () => { userLocation = { lat: 39.65, lng: 66.98 }; },
+                { enableHighAccuracy: false, maximumAge: 5000, timeout: 10000 }
+            );
+        }
+ 
+        function updateUserMarker(heading) {
+            if (userMarker) {
+                userMarker.setLatLng([userLocation.lat, userLocation.lng]);
+            } else {
+                userMarker = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, fillColor: '#4285F4', color: '#fff', weight: 3, fillOpacity: 0.8 }).addTo(map).bindPopup('📍 Ты здесь');
+            }
+        }
+ 
+        // Пересчитываем маршрут не на каждое микро-движение, а только если
+        // отошли на 25+ метров или прошло больше 12 секунд - экономит батарею и трафик
+        function maybeRecalculateRoute() {
+            const now = Date.now();
+            const movedEnough = !lastRouteCalcLocation || distanceMeters(lastRouteCalcLocation, userLocation) > 25;
+            const timeEnough = now - lastRouteCalcTime > 12000;
+ 
+            if (movedEnough || timeEnough) {
+                const place = places.find(p => p.id === currentSelectedPlaceId);
+                if (place) {
+                    buildRoute(place.lat, place.lng, false);
+                    lastRouteCalcLocation = { ...userLocation };
+                    lastRouteCalcTime = now;
+                }
+            }
+        }
+ 
+        function distanceMeters(a, b) {
+            const R = 6371000;
+            const dLat = (b.lat - a.lat) * Math.PI / 180;
+            const dLng = (b.lng - a.lng) * Math.PI / 180;
+            const lat1 = a.lat * Math.PI / 180;
+            const lat2 = b.lat * Math.PI / 180;
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+            return 2 * R * Math.asin(Math.sqrt(h));
+        }
+ 
+        function toggleFollowMode() {
+            followMode = !followMode;
+            const btn = document.getElementById('followBtn');
+            if (btn) {
+                btn.textContent = followMode ? '🧭 Слежу за тобой' : '🎯 Следовать за мной';
+                btn.classList.toggle('active-follow', followMode);
+            }
+            if (followMode && userLocation) {
+                map.setView([userLocation.lat, userLocation.lng], 16);
             }
         }
  
@@ -778,3 +872,5 @@
 </body>
 </html>
  
+
+

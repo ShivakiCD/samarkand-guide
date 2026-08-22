@@ -7,22 +7,20 @@
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
-    
-    <!-- SEO мета-теги -->
+ 
     <meta name="description" content="Интерактивный путеводитель по Самарканду: карта достопримечательностей, построение маршрутов, отзывы и рейтинги мест. Мечеть Биби-Ханум, Аль-Бухари и другие места города.">
     <meta name="keywords" content="Самарканд, путеводитель, достопримечательности, туризм, Узбекистан, карта, маршрут, Биби-Ханум, экскурсия">
     <meta name="author" content="Samarkand Guide">
     <meta name="robots" content="index, follow">
-    
+ 
     <meta name="google-site-verification" content="z8A8hlx4lScbNSNgvAcXHy68er9uZ1dVhU3CF5eDmqY">
     <link rel="canonical" href="https://www.unseen-samarkand.com/">
-    
-    <!-- Open Graph для соцсетей -->
+ 
     <meta property="og:title" content="Путеводитель по Самарканду">
     <meta property="og:description" content="Интерактивная карта достопримечательностей Самарканда с построением маршрутов">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="ru_RU">
-    
+ 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -32,10 +30,10 @@
         .header h1 { font-size: 28px; margin-bottom: 5px; }
         .header p { color: #777; font-size: 13px; }
         .status { display: inline-block; margin-top: 10px; padding: 8px 12px; background: #e8f5e9; color: #2e7d32; border-radius: 4px; font-size: 12px; font-weight: 600; }
+        .status.offline { background: #ffebee; color: #c62828; }
         .header-btn { background: #FFC107; color: #333; border: none; padding: 12px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
         .header-btn:hover { background: #FFB300; transform: scale(1.05); }
-        
-        /* Модальное окно */
+ 
         .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
         .modal.active { display: flex; align-items: center; justify-content: center; }
         .modal-content { background: white; padding: 30px; border-radius: 12px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
@@ -48,7 +46,7 @@
         .modal-section-content { background: #f5f5f5; padding: 12px; border-radius: 6px; border-left: 3px solid #FFC107; }
         .code-display { background: white; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 14px; font-weight: 600; color: #d9534f; border: 1px solid #ddd; word-break: break-all; }
         .link-display { background: white; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 12px; word-break: break-all; border: 1px solid #ddd; }
-        
+ 
         .container { display: grid; grid-template-columns: 300px 1fr 350px; gap: 20px; padding: 20px; max-width: 1600px; margin: 0 auto; }
         .panel { background: white; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; display: flex; flex-direction: column; }
         .panel h2 { font-size: 16px; font-weight: 600; margin-bottom: 15px; }
@@ -61,6 +59,8 @@
         .btn-primary { background: #333; color: white; width: 100%; }
         .btn-primary:hover:not(:disabled) { background: #1a1a1a; }
         .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+        .btn-go { background: #2e7d32; color: white; width: 100%; }
+        .btn-go:hover { background: #256428; }
         .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; padding: 8px 12px; font-size: 12px; margin-top: 8px; width: 100%; }
         .btn-secondary:hover { background: #e8e8e8; }
         .map-container { background: white; border-radius: 8px; border: 1px solid #e0e0e0; overflow: hidden; height: 600px; position: relative; }
@@ -68,18 +68,25 @@
         .map-hint { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); color: white; padding: 10px 15px; border-radius: 5px; font-size: 12px; z-index: 999; animation: fadeInOut 5s; }
         .follow-btn { position: absolute; bottom: 15px; right: 15px; z-index: 999; background: white; border: 1px solid #ddd; padding: 8px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
         .follow-btn.active-follow { background: #4285F4; color: white; border-color: #4285F4; }
+        .location-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 999; background: white; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.2); padding: 10px 12px; display: none; align-items: center; gap: 10px; max-width: 90%; font-size: 12px; }
+        .location-banner.show { display: flex; }
+        .location-banner button { background: #FFC107; color: #333; border: none; padding: 6px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .location-banner .lb-dismiss { background: transparent; color: #999; padding: 4px; font-size: 16px; font-weight: 700; }
         @keyframes fadeInOut { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
         .places-list { flex: 1; overflow-y: auto; max-height: 600px; }
         .place-item { background: #f8f8f8; padding: 12px; margin-bottom: 8px; border-radius: 5px; border-left: 3px solid #ccc; cursor: pointer; transition: all 0.2s; }
         .place-item:hover { background: #efefef; border-left-color: #333; }
         .place-item.attraction { border-left-color: #8b7355; }
-        .place-detail { flex: 1; overflow-y: auto; margin-top: 20px; padding-top: 20px; border-top: 1px solid #e0e0e0; }
+        .place-item.food { border-left-color: #6b7a3a; }
+        .place-item-name { font-weight: 600; font-size: 13px; margin-bottom: 3px; }
+        .place-detail { flex: 1; overflow-y: auto; }
         .place-detail h3 { font-size: 16px; margin-bottom: 12px; }
         .place-detail-empty { color: #999; text-align: center; padding: 40px 20px; font-size: 13px; }
         .detail-field { margin-bottom: 12px; }
         .detail-label { font-size: 11px; color: #999; font-weight: 600; margin-bottom: 3px; }
         .detail-value { font-size: 13px; color: #333; line-height: 1.6; }
-        .place-actions { display: flex; gap: 8px; margin-top: 12px; }
+        .place-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .place-actions .btn { margin-top: 0; }
         .photo-preview { width: 100%; max-height: 150px; object-fit: cover; border-radius: 6px; margin-top: 8px; display: none; }
         .place-photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
         .photo-gallery { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; }
@@ -105,32 +112,32 @@
         .address-loading { color: #999; font-style: italic; }
         @media (max-width: 1200px) { .container { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .map-container { height: 400px; } .header { flex-direction: column; } .header-btn { margin-top: 10px; } }
+ 
+        /* Не даёт фону страницы прокручиваться, пока открыто окно */
+        body.no-scroll { position: fixed; width: 100%; overflow: hidden; }
     </style>
 </head>
 <body>
     <div class="header">
         <div class="header-left">
-            <h1>🗺️ Путеводитель Самарканда</h1>
+            <h1>Путеводитель Самарканда</h1>
             <p>Исследуй город. Добавляй места, смотри маршруты, находи лучшие локации.</p>
-            <div class="status" id="status">🟢 Подключение...</div>
+            <div class="status" id="status">Подключение...</div>
         </div>
-        <button class="header-btn" onclick="openShareModal()">👑 Поделиться</button>
+        <button class="header-btn" onclick="openShareModal()">Поделиться</button>
     </div>
  
-    <!-- Модальное окно -->
     <div class="modal" id="shareModal" onclick="closeShareModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h2>👑 Твой путеводитель</h2>
+                <h2>Твой путеводитель</h2>
                 <button class="modal-close" onclick="closeShareModal()">✕</button>
             </div>
- 
             <div id="ownerView"></div>
             <div id="guestView"></div>
         </div>
     </div>
  
-    <!-- Лайтбокс для просмотра фото -->
     <div class="photo-lightbox" id="photoLightbox">
         <span class="photo-lightbox-close" onclick="closeLightbox()">✕</span>
         <button class="photo-lightbox-nav photo-lightbox-prev" onclick="prevLightboxPhoto(event)">‹</button>
@@ -141,7 +148,7 @@
  
     <div class="container">
         <div class="panel">
-            <h2>➕ Добавить место</h2>
+            <h2>Добавить место</h2>
             <form id="addForm">
                 <div class="form-group">
                     <label>Название</label>
@@ -150,8 +157,8 @@
                 <div class="form-group">
                     <label>Категория</label>
                     <select id="formCategory" required>
-                        <option value="attraction">🏛️ Достопримечательность</option>
-                        <option value="food">🍽️ Еда и напитки</option>
+                        <option value="attraction">Достопримечательность</option>
+                        <option value="food">Еда и напитки</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -163,37 +170,41 @@
                     <input type="number" id="formRating" min="1" max="5" value="5" required>
                 </div>
                 <div class="form-group">
-                    <label>📸 Фото (до 10 штук)</label>
+                    <label>Фото (до 10 штук)</label>
                     <div class="file-input-wrap">
-                        <label class="file-input-btn" for="formPhoto">📁 Выбрать фото</label>
+                        <label class="file-input-btn" for="formPhoto">Выбрать фото</label>
                         <input type="file" id="formPhoto" accept="image/*" multiple>
                     </div>
                     <div class="photo-thumbs" id="photoThumbs"></div>
                     <div class="photo-count" id="photoCount"></div>
                 </div>
                 <div class="form-group" id="coordinatesDisplay" style="display: none;">
-                    <label>📍 Адрес</label>
+                    <label>Адрес</label>
                     <div id="coordText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px;"></div>
                 </div>
-                <button type="submit" class="btn btn-primary" id="submitBtn" disabled>👆 Кликни на карте</button>
+                <button type="submit" class="btn btn-primary" id="submitBtn" disabled>Кликни на карте</button>
             </form>
         </div>
  
         <div class="map-container">
-            <div class="map-hint">👆 Кликни на место для добавления</div>
-            <button class="follow-btn" id="followBtn" onclick="toggleFollowMode()">🎯 Следовать за мной</button>
+            <div class="map-hint">Кликни на место для добавления</div>
+            <div class="location-banner" id="locationBanner">
+                <span id="locationBannerText">Разреши доступ к геолокации, чтобы прокладывать маршруты</span>
+                <button onclick="requestLocationAccess()">Разрешить</button>
+                <button class="lb-dismiss" onclick="dismissLocationBanner()">✕</button>
+            </div>
+            <button class="follow-btn" id="followBtn" onclick="toggleFollowMode()">Следовать за мной</button>
             <div id="map"></div>
         </div>
  
         <div class="panel">
-            <h2>📍 Все места</h2>
+            <h2>Все места</h2>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
         </div>
     </div>
  
-    <!-- Модальное окно деталей места -->
     <div class="modal" id="placeModal" onclick="closePlaceModal(event)">
-        <div class="modal-content" id="placeModalContent" onclick="event.stopPropagation()">
+        <div class="modal-content" onclick="event.stopPropagation()">
             <button class="modal-close" onclick="closePlaceModal()" style="position: sticky; float: right; top: 0; z-index: 5;">✕</button>
             <div id="placeDetail" class="place-detail" style="margin-top: 0; padding-top: 0; border-top: none;"><div class="place-detail-empty">Выбери место из списка</div></div>
         </div>
@@ -221,32 +232,52 @@
         let lastRouteCalcTime = 0;
         let followMode = false;
         let geoWatchId = null;
+        let scrollLockCount = 0;
         let roomId = null, ownerCode = null, isOwner = false;
         let db = null, firebaseReady = false;
  
         function generateRoomId() { return 'samarkand-' + Math.random().toString(36).substr(2, 9); }
         function generateOwnerCode() { return 'OWNER-' + Math.random().toString(36).toUpperCase().substr(2, 8); }
  
-        // Инициализация Firebase
         try {
             const app = firebase.initializeApp(firebaseConfig);
             db = firebase.database(app);
             firebaseReady = true;
-            console.log('✅ Firebase подключена');
-            updateStatus('🟢 Firebase подключена');
+            updateStatus('Firebase подключена', true);
         } catch (e) {
-            console.error('❌ Firebase ошибка:', e.message);
-            updateStatus('❌ Нет подключения');
+            console.error('Firebase ошибка:', e.message);
+            updateStatus('Нет подключения', false);
         }
  
-        function updateStatus(text) {
+        function updateStatus(text, online) {
             const status = document.getElementById('status');
-            if (status) status.textContent = text;
+            if (status) {
+                status.textContent = text;
+                status.classList.toggle('offline', !online);
+            }
+        }
+ 
+        // Блокировка прокрутки фона под открытым окном (актуально для телефонов)
+        function lockBodyScroll() {
+            scrollLockCount++;
+            if (scrollLockCount === 1) {
+                const scrollY = window.scrollY;
+                document.body.style.top = -scrollY + 'px';
+                document.body.dataset.scrollY = scrollY;
+                document.body.classList.add('no-scroll');
+            }
+        }
+        function unlockBodyScroll() {
+            scrollLockCount = Math.max(0, scrollLockCount - 1);
+            if (scrollLockCount === 0) {
+                const scrollY = parseInt(document.body.dataset.scrollY || '0');
+                document.body.classList.remove('no-scroll');
+                document.body.style.top = '';
+                window.scrollTo(0, scrollY);
+            }
         }
  
         function initRoom() {
-            // ОДНА ФИКСИРОВАННАЯ КОМНАТА для всего сайта - все всегда видят одни данные,
-            // независимо от домена или устройства
             roomId = 'main';
             checkOwnership();
         }
@@ -264,7 +295,6 @@
                 const firebaseCode = snapshot.val();
  
                 if (!firebaseCode) {
-                    // Владельца ещё ни у кого нет - становлюсь им первым
                     ownerCode = generateOwnerCode();
                     isOwner = true;
                     localStorage.setItem('samarkand_myOwnerCode', ownerCode);
@@ -284,11 +314,13 @@
  
         function openShareModal() {
             document.getElementById('shareModal').classList.add('active');
+            lockBodyScroll();
         }
  
         function closeShareModal(event) {
             if (event && event.target.id !== 'shareModal') return;
             document.getElementById('shareModal').classList.remove('active');
+            unlockBodyScroll();
         }
  
         function updateShareBlock() {
@@ -296,39 +328,34 @@
             const guestView = document.getElementById('guestView');
  
             if (!isOwner) {
-                // Гость видит кнопку для входа
                 guestView.innerHTML = `
                     <div class="modal-section">
-                        <h3>📍 Статус</h3>
+                        <h3>Статус</h3>
                         <div class="modal-section-content">
-                            <div style="text-align: center; padding: 10px;">
-                                Ты подключен к комнате путеводителя
-                            </div>
+                            <div style="text-align: center; padding: 10px;">Ты подключён к путеводителю</div>
                         </div>
                     </div>
-                    <button class="btn btn-secondary" onclick="becomeOwner()" style="width: 100%; margin-top: 0;">👑 Стать владельцем</button>
+                    <button class="btn btn-secondary" onclick="becomeOwner()" style="width: 100%; margin-top: 0;">Стать владельцем</button>
                 `;
                 ownerView.innerHTML = '';
                 return;
             }
  
-            // Владелец видит всё
             const shareLink = window.location.origin + window.location.pathname;
             ownerView.innerHTML = `
                 <div class="modal-section">
-                    <h3>📋 Ссылка для друзей</h3>
+                    <h3>Ссылка для друзей</h3>
                     <div class="modal-section-content">
                         <div class="link-display">${shareLink}</div>
-                        <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">📋 Скопировать</button>
+                        <button class="btn btn-secondary" onclick="copyLink('${shareLink}')">Скопировать</button>
                     </div>
                 </div>
- 
                 <div class="modal-section">
-                    <h3>🔐 Код владельца (НЕ давай всем!)</h3>
+                    <h3>Код владельца (никому не показывай)</h3>
                     <div class="modal-section-content">
-                        <div class="code-display">${ownerCode || 'LOADING...'}</div>
+                        <div class="code-display">${ownerCode || '...'}</div>
                         <div style="font-size: 11px; color: #666; margin-top: 8px;">
-                            ⚠️ Этот код видно только тебе. Отправь его другу если хочешь передать владение.
+                            Этот код видно только тебе. Отправь его другу, если хочешь передать владение.
                         </div>
                     </div>
                 </div>
@@ -336,22 +363,21 @@
             guestView.innerHTML = '';
         }
  
-        function copyLink(link) { navigator.clipboard.writeText(link); alert('✅ Ссылка скопирована!'); }
-        
+        function copyLink(link) { navigator.clipboard.writeText(link); alert('Ссылка скопирована'); }
+ 
         function becomeOwner() {
-            const code = prompt('🔐 Введи код владельца:');
+            const code = prompt('Введи код владельца:');
             if (!code) return;
-            
-            // Загружаем код из Firebase (где его сохранил владелец)
+ 
             db.ref('samarkand/' + roomId + '/ownerCode').once('value', (snapshot) => {
                 const correctCode = snapshot.val();
                 if (code.trim() === correctCode) {
                     localStorage.setItem('samarkand_myOwnerCode', correctCode);
                     isOwner = true;
-                    alert('✅ Ты владелец!');
+                    alert('Теперь ты владелец');
                     location.reload();
                 } else {
-                    alert('❌ Неверный код!');
+                    alert('Неверный код');
                 }
             });
         }
@@ -359,36 +385,29 @@
         function loadPlacesFromFirebase() {
             const placesRef = db.ref('samarkand/' + roomId + '/places');
             const seededRef = db.ref('samarkand/' + roomId + '/seeded');
-            
+ 
             placesRef.on('value', (snapshot) => {
                 places = [];
                 const data = snapshot.val();
                 if (data) {
-                    Object.values(data).forEach(place => {
-                        places.push(place);
-                    });
+                    Object.values(data).forEach(place => places.push(place));
                 }
-                
                 renderPlaces();
                 updateMarkers();
-                updateStatus('🟢 Firebase синхронизирована');
+                updateStatus('Firebase синхронизирована', true);
             });
-            
-            // Добавляем дефолтные места ТОЛЬКО ОДИН РАЗ (проверяем флаг seeded)
+ 
             seededRef.once('value', (snapshot) => {
                 if (!snapshot.val()) {
                     const defaultPlaces = [
                         { id: 1, name: 'Мечеть Биби-Ханум', category: 'attraction', description: 'Величественная мечеть XV века.', lat: 39.6512, lng: 66.9847, rating: 5 },
                         { id: 2, name: 'Мечеть Аль-Бухари', category: 'attraction', description: 'Красивая мечеть с традиционной архитектурой.', lat: 39.6456, lng: 67.0203, rating: 5 }
                     ];
-                    defaultPlaces.forEach(p => {
-                        savePlaceToFirebase(p);
-                    });
+                    defaultPlaces.forEach(p => savePlaceToFirebase(p));
                     seededRef.set(true);
                 }
             });
-            
-            // Сохраняем код владельца в Firebase
+ 
             if (isOwner && ownerCode) {
                 db.ref('samarkand/' + roomId + '/ownerCode').set(ownerCode);
             }
@@ -407,21 +426,33 @@
         function renderPlaces() {
             const list = document.getElementById('placesList');
             if (places.length === 0) {
-                list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое! 👇</div>';
+                list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое!</div>';
                 return;
             }
-            list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? '🏛️' : '🍽️'} • ⭐${p.rating}</div></div>`).join('');
+            list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? 'Достопримечательность' : 'Еда'} · Рейтинг ${p.rating}/5</div></div>`).join('');
         }
  
         function openPlaceModal() {
             document.getElementById('placeModal').classList.add('active');
+            lockBodyScroll();
         }
  
+        // Полное закрытие окна места - отменяет маршрут и слежение
         function closePlaceModal(event) {
             if (event && event.target.id !== 'placeModal') return;
             document.getElementById('placeModal').classList.remove('active');
+            unlockBodyScroll();
             currentSelectedPlaceId = null;
+            followMode = false;
+            const followBtn = document.getElementById('followBtn');
+            if (followBtn) { followBtn.classList.remove('active-follow'); followBtn.textContent = 'Следовать за мной'; }
             if (window.routeLine) { map.removeLayer(window.routeLine); window.routeLine = null; }
+        }
+ 
+        // Скрывает окно места, но НЕ отменяет маршрут - для режима навигации
+        function hidePlaceModalKeepRoute() {
+            document.getElementById('placeModal').classList.remove('active');
+            unlockBodyScroll();
         }
  
         function selectPlace(id) {
@@ -437,20 +468,20 @@
  
             document.getElementById('placeDetail').innerHTML = `
                 ${photosHtml}
-                <h3>${place.category === 'attraction' ? '🏛️' : '🍽️'} ${place.name}</h3>
+                <h3>${place.name}</h3>
                 <div class="detail-field"><div class="detail-label">Описание</div><div class="detail-value">${place.description}</div></div>
-                <div class="detail-field"><div class="detail-label">📍 Адрес</div><div class="detail-value" id="addressField-${place.id}">${place.address || '<span class="address-loading">Определяю адрес...</span>'}</div></div>
-                <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">⭐ ${place.rating}/5</div></div>
+                <div class="detail-field"><div class="detail-label">Адрес</div><div class="detail-value" id="addressField-${place.id}">${place.address || '<span class="address-loading">Определяю адрес...</span>'}</div></div>
+                <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">${place.rating} / 5</div></div>
                 <div id="routeInfo"></div>
                 <div class="place-actions">
-                    <button class="btn btn-secondary" onclick="editPlace(${place.id})" style="background: #e3f2fd; border-color: #90CAF9;">✏️ Изменить</button>
-                    <button class="btn btn-secondary" onclick="deletePlace(${place.id})">🗑️ Удалить</button>
+                    <button class="btn btn-go" onclick="startNavigation(${place.id})">Поехали</button>
+                    <button class="btn btn-secondary" onclick="editPlace(${place.id})">Изменить</button>
+                    <button class="btn btn-secondary" onclick="deletePlace(${place.id})">Удалить</button>
                 </div>
             `;
             openPlaceModal();
             map.setView([place.lat, place.lng], 15);
  
-            // Если адреса ещё нет (например, старые дефолтные места) - определяем и сохраняем
             if (!place.address) {
                 reverseGeocode(place.lat, place.lng).then(address => {
                     place.address = address;
@@ -461,6 +492,27 @@
             }
         }
  
+        // "Поехали" - закрывает окно, показывает карту с маршрутом и включает
+        // режим слежения: маршрут и позиция обновляются по мере движения
+        function startNavigation(id) {
+            const place = places.find(p => p.id === id);
+            if (!place) return;
+            currentSelectedPlaceId = id;
+ 
+            hidePlaceModalKeepRoute();
+            buildRoute(place.lat, place.lng, true);
+ 
+            followMode = true;
+            const followBtn = document.getElementById('followBtn');
+            if (followBtn) { followBtn.classList.add('active-follow'); followBtn.textContent = 'Слежу за тобой'; }
+ 
+            if (userLocation) {
+                map.setView([userLocation.lat, userLocation.lng], 16);
+            } else {
+                requestLocationAccess();
+            }
+        }
+ 
         function editPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
@@ -468,7 +520,7 @@
             window.editPhotos = place.photos ? [...place.photos] : [];
  
             document.getElementById('placeDetail').innerHTML = `
-                <h3>✏️ Изменить место</h3>
+                <h3>Изменить место</h3>
                 <div class="form-group">
                     <label>Название</label>
                     <input type="text" id="editName" value="${place.name}">
@@ -476,8 +528,8 @@
                 <div class="form-group">
                     <label>Категория</label>
                     <select id="editCategory">
-                        <option value="attraction" ${place.category === 'attraction' ? 'selected' : ''}>🏛️ Достопримечательность</option>
-                        <option value="food" ${place.category === 'food' ? 'selected' : ''}>🍽️ Еда и напитки</option>
+                        <option value="attraction" ${place.category === 'attraction' ? 'selected' : ''}>Достопримечательность</option>
+                        <option value="food" ${place.category === 'food' ? 'selected' : ''}>Еда и напитки</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -489,16 +541,16 @@
                     <input type="number" id="editRating" min="1" max="5" value="${place.rating}">
                 </div>
                 <div class="form-group">
-                    <label>📸 Фото (до 10 штук)</label>
+                    <label>Фото (до 10 штук)</label>
                     <div class="file-input-wrap">
-                        <label class="file-input-btn" for="editPhoto">📁 Добавить фото</label>
+                        <label class="file-input-btn" for="editPhoto">Добавить фото</label>
                         <input type="file" id="editPhoto" accept="image/*" multiple>
                     </div>
                     <div class="photo-thumbs" id="editPhotoThumbs"></div>
                     <div class="photo-count" id="editPhotoCount"></div>
                 </div>
                 <div class="place-actions">
-                    <button class="btn btn-primary" onclick="saveEdit(${place.id})">✅ Сохранить</button>
+                    <button class="btn btn-primary" onclick="saveEdit(${place.id})">Сохранить</button>
                     <button class="btn btn-secondary" onclick="selectPlace(${place.id})">Отмена</button>
                 </div>
             `;
@@ -509,13 +561,13 @@
                 const files = Array.from(e.target.files);
                 const spaceLeft = 10 - window.editPhotos.length;
                 if (spaceLeft <= 0) {
-                    alert('⚠️ Максимум 10 фото на одно место!');
+                    alert('Максимум 10 фото на одно место');
                     e.target.value = '';
                     return;
                 }
                 const filesToAdd = files.slice(0, spaceLeft);
                 if (files.length > spaceLeft) {
-                    alert(`⚠️ Можно добавить ещё только ${spaceLeft} фото.`);
+                    alert(`Можно добавить ещё только ${spaceLeft} фото.`);
                 }
                 for (const file of filesToAdd) {
                     const base64 = await compressImage(file);
@@ -531,6 +583,15 @@
             renderPhotoThumbs('editPhotoThumbs', 'editPhotoCount', window.editPhotos, removeEditPhoto);
         }
  
+        // Ограничиваем рейтинг диапазоном 1-5, даже если ввели вручную число вне диапазона
+        function clampRating(value) {
+            let n = parseInt(value);
+            if (isNaN(n)) n = 5;
+            if (n > 5) n = 5;
+            if (n < 1) n = 1;
+            return n;
+        }
+ 
         function saveEdit(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
@@ -540,7 +601,7 @@
                 name: document.getElementById('editName').value,
                 category: document.getElementById('editCategory').value,
                 description: document.getElementById('editDescription').value,
-                rating: parseInt(document.getElementById('editRating').value),
+                rating: clampRating(document.getElementById('editRating').value),
                 photos: (window.editPhotos && window.editPhotos.length > 0) ? window.editPhotos : null
             };
  
@@ -565,8 +626,6 @@
                     if (data.routes && data.routes[0]) {
                         const route = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
                         window.routeLine = L.polyline(route, { color: '#667eea', weight: 5, opacity: 0.8 }).addTo(map);
-                        // Карту "прыгаем" только при первом построении маршрута,
-                        // при живых обновлениях (движении) - оставляем как есть, чтобы не дёргалось
                         if (isFirstBuild) {
                             const bounds = L.latLngBounds(route);
                             map.fitBounds(bounds, { padding: [50, 50] });
@@ -575,7 +634,7 @@
                         const dur = Math.round(data.routes[0].duration / 60);
                         const routeInfoEl = document.getElementById('routeInfo');
                         if (routeInfoEl) {
-                            routeInfoEl.innerHTML = `<div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin-top: 10px;"><div style="font-size: 11px; color: #999; font-weight: 600;">📍 МАРШРУТ ${isFirstBuild ? '' : '(обновлён)'}</div><div style="color: #2e7d32; font-weight: 600;">📏 ${dist} км | ⏱️ ${dur} мин</div></div>`;
+                            routeInfoEl.innerHTML = `<div style="background: #e8f5e9; padding: 10px; border-radius: 5px; margin-top: 10px;"><div style="font-size: 11px; color: #999; font-weight: 600;">МАРШРУТ${isFirstBuild ? '' : ' (обновлён)'}</div><div style="color: #2e7d32; font-weight: 600;">${dist} км, ${dur} мин</div></div>`;
                         }
                     }
                 })
@@ -595,35 +654,59 @@
             });
         }
  
-        function getUserLocation() {
-            if (!navigator.geolocation) return;
+        // ===== Геолокация: живое отслеживание, как в навигаторе =====
+        function showLocationBanner(text) {
+            const banner = document.getElementById('locationBanner');
+            document.getElementById('locationBannerText').textContent = text;
+            banner.classList.add('show');
+        }
+        function dismissLocationBanner() {
+            document.getElementById('locationBanner').classList.remove('show');
+        }
  
-            // watchPosition - следит за перемещением постоянно, как в навигаторе
+        function getUserLocation() {
+            if (!navigator.geolocation) {
+                showLocationBanner('Геолокация не поддерживается этим браузером');
+                return;
+            }
+ 
             geoWatchId = navigator.geolocation.watchPosition(
                 pos => {
+                    dismissLocationBanner();
                     userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                    updateUserMarker(pos.coords.heading);
+                    updateUserMarker();
  
-                    // Если открыт маршрут к месту - пересчитываем его по мере движения
                     if (currentSelectedPlaceId !== null) {
                         maybeRecalculateRoute();
                     }
- 
-                    // Режим "следовать за мной" - карта едет вместе с пользователем
                     if (followMode) {
                         map.setView([userLocation.lat, userLocation.lng], map.getZoom());
                     }
                 },
-                () => { userLocation = { lat: 39.65, lng: 66.98 }; },
+                err => {
+                    if (!userLocation) userLocation = { lat: 39.65, lng: 66.98 };
+                    if (err.code === 1) {
+                        showLocationBanner('Доступ к геолокации запрещён. Разреши его в настройках сайта в браузере.');
+                    } else {
+                        showLocationBanner('Не удалось определить местоположение. Попробуй ещё раз.');
+                    }
+                },
                 { enableHighAccuracy: false, maximumAge: 5000, timeout: 10000 }
             );
         }
  
-        function updateUserMarker(heading) {
+        // Запрос по нажатию кнопки - надёжно вызывает системный диалог разрешения
+        // даже в браузерах, которые блокируют автозапрос без действия пользователя
+        function requestLocationAccess() {
+            if (geoWatchId !== null) { navigator.geolocation.clearWatch(geoWatchId); }
+            getUserLocation();
+        }
+ 
+        function updateUserMarker() {
             if (userMarker) {
                 userMarker.setLatLng([userLocation.lat, userLocation.lng]);
             } else {
-                userMarker = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, fillColor: '#4285F4', color: '#fff', weight: 3, fillOpacity: 0.8 }).addTo(map).bindPopup('📍 Ты здесь');
+                userMarker = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, fillColor: '#4285F4', color: '#fff', weight: 3, fillOpacity: 0.8 }).addTo(map).bindPopup('Ты здесь');
             }
         }
  
@@ -658,7 +741,7 @@
             followMode = !followMode;
             const btn = document.getElementById('followBtn');
             if (btn) {
-                btn.textContent = followMode ? '🧭 Слежу за тобой' : '🎯 Следовать за мной';
+                btn.textContent = followMode ? 'Слежу за тобой' : 'Следовать за мной';
                 btn.classList.toggle('active-follow', followMode);
             }
             if (followMode && userLocation) {
@@ -669,23 +752,34 @@
         function initMap() {
             map = L.map('map').setView([39.65, 66.98], 13);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
-            getUserLocation();
+ 
+            if (navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'geolocation' }).then(result => {
+                    if (result.state === 'denied') {
+                        showLocationBanner('Доступ к геолокации запрещён. Разреши его в настройках сайта в браузере.');
+                    } else {
+                        getUserLocation();
+                    }
+                }).catch(() => getUserLocation());
+            } else {
+                getUserLocation();
+            }
+ 
             map.on('click', e => {
                 selectedCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
                 selectedAddress = null;
                 document.getElementById('coordinatesDisplay').style.display = 'block';
                 document.getElementById('coordText').innerHTML = '<span class="address-loading">Определяю адрес...</span>';
                 document.getElementById('submitBtn').disabled = false;
-                document.getElementById('submitBtn').textContent = '✅ Добавить место';
+                document.getElementById('submitBtn').textContent = 'Добавить место';
  
                 reverseGeocode(e.latlng.lat, e.latlng.lng).then(address => {
                     selectedAddress = address;
-                    document.getElementById('coordText').textContent = '📍 ' + address;
+                    document.getElementById('coordText').textContent = address;
                 });
             });
         }
  
-        // Обратное геокодирование: координаты -> адрес (улица, дом)
         async function reverseGeocode(lat, lng) {
             try {
                 const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ru&zoom=18`;
@@ -698,19 +792,15 @@
                     if (a.house_number) parts.push(a.house_number);
                     if (parts.length === 0 && a.neighbourhood) parts.push(a.neighbourhood);
                     if (parts.length === 0 && a.suburb) parts.push(a.suburb);
-                    if (parts.length > 0) {
-                        return parts.join(', ');
-                    }
+                    if (parts.length > 0) return parts.join(', ');
                     return data.display_name ? data.display_name.split(',').slice(0, 2).join(',') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
                 }
                 return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
             } catch (e) {
-                console.warn('⚠️ Не удалось определить адрес:', e);
                 return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
             }
         }
  
-        // Сжатие и конвертация фото в base64
         function compressImage(file, maxWidth = 900, quality = 0.7) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -737,13 +827,13 @@
             const files = Array.from(e.target.files);
             const spaceLeft = 10 - selectedPhotos.length;
             if (spaceLeft <= 0) {
-                alert('⚠️ Максимум 10 фото на одно место!');
+                alert('Максимум 10 фото на одно место');
                 e.target.value = '';
                 return;
             }
             const filesToAdd = files.slice(0, spaceLeft);
             if (files.length > spaceLeft) {
-                alert(`⚠️ Можно добавить ещё только ${spaceLeft} фото. Добавлены первые ${spaceLeft}.`);
+                alert(`Можно добавить ещё только ${spaceLeft} фото. Добавлены первые ${spaceLeft}.`);
             }
             for (const file of filesToAdd) {
                 const base64 = await compressImage(file);
@@ -779,6 +869,7 @@
             lightboxIndex = index;
             showLightboxPhoto();
             document.getElementById('photoLightbox').classList.add('active');
+            lockBodyScroll();
         }
  
         function showLightboxPhoto() {
@@ -809,9 +900,9 @@
  
         function closeLightbox() {
             document.getElementById('photoLightbox').classList.remove('active');
+            unlockBodyScroll();
         }
  
-        // Клавиатура: стрелки влево/вправо, Escape для закрытия
         document.addEventListener('keydown', e => {
             const lb = document.getElementById('photoLightbox');
             if (!lb.classList.contains('active')) return;
@@ -820,28 +911,21 @@
             if (e.key === 'Escape') closeLightbox();
         });
  
-        // Свайп на телефоне
         let touchStartX = 0;
         const lightboxEl = document.getElementById('photoLightbox');
-        lightboxEl.addEventListener('touchstart', e => {
-            touchStartX = e.changedTouches[0].screenX;
-        });
+        lightboxEl.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; });
         lightboxEl.addEventListener('touchend', e => {
             const touchEndX = e.changedTouches[0].screenX;
             const diff = touchStartX - touchEndX;
             if (Math.abs(diff) > 50) {
-                if (diff > 0) nextLightboxPhoto();
-                else prevLightboxPhoto();
+                if (diff > 0) nextLightboxPhoto(); else prevLightboxPhoto();
             }
         });
-        // Клик по фону (не по фото и не по стрелкам) закрывает лайтбокс
-        lightboxEl.addEventListener('click', e => {
-            if (e.target === lightboxEl) closeLightbox();
-        });
+        lightboxEl.addEventListener('click', e => { if (e.target === lightboxEl) closeLightbox(); });
  
         document.getElementById('addForm').addEventListener('submit', e => {
             e.preventDefault();
-            if (!selectedCoords) { alert('Выбери место на карте!'); return; }
+            if (!selectedCoords) { alert('Выбери место на карте'); return; }
             const newPlace = {
                 id: Date.now(),
                 name: document.getElementById('formName').value,
@@ -851,7 +935,7 @@
                 lng: selectedCoords.lng,
                 address: selectedAddress || null,
                 photos: selectedPhotos.length > 0 ? selectedPhotos : null,
-                rating: parseInt(document.getElementById('formRating').value)
+                rating: clampRating(document.getElementById('formRating').value)
             };
             savePlaceToFirebase(newPlace);
             e.target.reset();
@@ -860,11 +944,11 @@
             document.getElementById('photoThumbs').innerHTML = '';
             document.getElementById('photoCount').textContent = '';
             document.getElementById('submitBtn').disabled = true;
-            document.getElementById('submitBtn').textContent = '👆 Кликни на карте';
+            document.getElementById('submitBtn').textContent = 'Кликни на карте';
             selectedCoords = null;
             selectedAddress = null;
             selectedPhotos = [];
-            alert('✅ Место добавлено!');
+            alert('Место добавлено');
         });
  
         window.addEventListener('load', () => { initMap(); initRoom(); });

@@ -79,6 +79,11 @@
         .place-item.attraction { border-left-color: #8b7355; }
         .place-item.food { border-left-color: #6b7a3a; }
         .place-item-name { font-weight: 600; font-size: 13px; margin-bottom: 3px; }
+        .daily-gem { background: linear-gradient(135deg, #2c2c54, #1a1a3a); color: white; border-radius: 8px; padding: 14px; margin-bottom: 16px; cursor: pointer; position: relative; overflow: hidden; }
+        .daily-gem:hover { opacity: 0.95; }
+        .daily-gem-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #d4af37; font-weight: 700; margin-bottom: 6px; }
+        .daily-gem-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+        .daily-gem-desc { font-size: 11px; color: #cfcfe8; line-height: 1.5; max-height: 32px; overflow: hidden; }
         .place-detail { flex: 1; overflow-y: auto; }
         .place-detail h3 { font-size: 16px; margin-bottom: 12px; }
         .place-detail-empty { color: #999; text-align: center; padding: 40px 20px; font-size: 13px; }
@@ -170,6 +175,10 @@
                     <input type="number" id="formRating" min="1" max="5" value="5" required>
                 </div>
                 <div class="form-group">
+                    <label>Телефон (необязательно)</label>
+                    <input type="tel" id="formPhone" placeholder="+998 90 123 45 67">
+                </div>
+                <div class="form-group">
                     <label>Фото (до 10 штук)</label>
                     <div class="file-input-wrap">
                         <label class="file-input-btn" for="formPhoto">Выбрать фото</label>
@@ -181,6 +190,11 @@
                 <div class="form-group" id="coordinatesDisplay" style="display: none;">
                     <label>Адрес</label>
                     <div id="coordText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px;"></div>
+                </div>
+                <div class="form-group" id="entranceBlock" style="display: none;">
+                    <label>Вход в здание</label>
+                    <button type="button" class="btn btn-secondary" id="entranceBtn" onclick="armEntrancePicking('form')" style="margin-top: 0;">Отметить вход на карте</button>
+                    <div id="entranceText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px; margin-top: 6px; display: none;"></div>
                 </div>
                 <button type="submit" class="btn btn-primary" id="submitBtn" disabled>Кликни на карте</button>
             </form>
@@ -199,6 +213,7 @@
  
         <div class="panel">
             <h2>Все места</h2>
+            <div id="dailyGem"></div>
             <div class="places-list" id="placesList"><div class="place-detail-empty">Загружаю...</div></div>
         </div>
     </div>
@@ -226,6 +241,7 @@
  
         let map = null, markers = {}, selectedCoords = null, places = [], userMarker = null, userLocation = null;
         let selectedAddress = null, selectedPhotos = [];
+        let selectedEntranceCoords = null, selectedEntranceAddress = null;
         let currentGalleryPhotos = [];
         let currentSelectedPlaceId = null;
         let lastRouteCalcLocation = null;
@@ -427,9 +443,33 @@
             const list = document.getElementById('placesList');
             if (places.length === 0) {
                 list.innerHTML = '<div class="place-detail-empty">Нет мест. Добавь первое!</div>';
+                document.getElementById('dailyGem').innerHTML = '';
                 return;
             }
             list.innerHTML = places.map(p => `<div class="place-item ${p.category}" onclick="selectPlace(${p.id})"><div class="place-item-name">${p.name}</div><div style="font-size: 11px; color: #999;">${p.category === 'attraction' ? 'Достопримечательность' : 'Еда'} · Рейтинг ${p.rating}/5</div></div>`).join('');
+            renderDailyGem();
+        }
+ 
+        // Фишка сайта: "Скрытая жемчужина дня" - каждый день сайт сам выбирает
+        // одно место из списка и подсвечивает его как открытие дня.
+        // Выбор одинаковый для всех пользователей в этот день (зависит от даты),
+        // а завтра будет уже другое место - стимулирует заходить каждый день.
+        function renderDailyGem() {
+            const gemEl = document.getElementById('dailyGem');
+            if (!gemEl || places.length === 0) { if (gemEl) gemEl.innerHTML = ''; return; }
+ 
+            const today = new Date();
+            const dateSeed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+            const index = dateSeed % places.length;
+            const gem = places[index];
+ 
+            gemEl.innerHTML = `
+                <div class="daily-gem" onclick="selectPlace(${gem.id})">
+                    <div class="daily-gem-label">Скрытая жемчужина дня</div>
+                    <div class="daily-gem-name">${gem.name}</div>
+                    <div class="daily-gem-desc">${gem.description}</div>
+                </div>
+            `;
         }
  
         function openPlaceModal() {
@@ -447,6 +487,7 @@
             const followBtn = document.getElementById('followBtn');
             if (followBtn) { followBtn.classList.remove('active-follow'); followBtn.textContent = 'Следовать за мной'; }
             if (window.routeLine) { map.removeLayer(window.routeLine); window.routeLine = null; }
+            if (window.entranceMarker) { map.removeLayer(window.entranceMarker); window.entranceMarker = null; }
         }
  
         // Скрывает окно места, но НЕ отменяет маршрут - для режима навигации
@@ -455,15 +496,33 @@
             unlockBodyScroll();
         }
  
+        // Если у места указана отдельная точка входа - маршрут строится именно к ней
+        function getRouteDestination(place) {
+            if (place.entranceLat && place.entranceLng) {
+                return { lat: place.entranceLat, lng: place.entranceLng };
+            }
+            return { lat: place.lat, lng: place.lng };
+        }
+ 
         function selectPlace(id) {
             const place = places.find(p => p.id === id);
             if (!place) return;
             currentSelectedPlaceId = id;
-            buildRoute(place.lat, place.lng);
+            const dest = getRouteDestination(place);
+            buildRoute(dest.lat, dest.lng);
+            showEntranceMarker(place);
  
             currentGalleryPhotos = place.photos || [];
             const photosHtml = (place.photos && place.photos.length > 0)
                 ? `<div class="photo-gallery">${place.photos.map((p, i) => `<img src="${p}" onclick="openLightbox(currentGalleryPhotos, ${i})">`).join('')}</div>`
+                : '';
+ 
+            const phoneHtml = place.phone
+                ? `<div class="detail-field"><div class="detail-label">Телефон</div><div class="detail-value"><a href="tel:${place.phone.replace(/\s+/g, '')}" style="color:#333;">${place.phone}</a></div></div>`
+                : '';
+ 
+            const entranceHtml = (place.entranceLat && place.entranceLng)
+                ? `<div class="detail-field"><div class="detail-label">Вход</div><div class="detail-value">${place.entranceAddress || 'Отмечен на карте'}</div></div>`
                 : '';
  
             document.getElementById('placeDetail').innerHTML = `
@@ -471,6 +530,8 @@
                 <h3>${place.name}</h3>
                 <div class="detail-field"><div class="detail-label">Описание</div><div class="detail-value">${place.description}</div></div>
                 <div class="detail-field"><div class="detail-label">Адрес</div><div class="detail-value" id="addressField-${place.id}">${place.address || '<span class="address-loading">Определяю адрес...</span>'}</div></div>
+                ${entranceHtml}
+                ${phoneHtml}
                 <div class="detail-field"><div class="detail-label">Рейтинг</div><div class="detail-value">${place.rating} / 5</div></div>
                 <div id="routeInfo"></div>
                 <div class="place-actions">
@@ -492,6 +553,16 @@
             }
         }
  
+        // Показывает отдельный маркер точки входа на карте (как в Яндекс.Картах)
+        function showEntranceMarker(place) {
+            if (window.entranceMarker) { map.removeLayer(window.entranceMarker); window.entranceMarker = null; }
+            if (place.entranceLat && place.entranceLng) {
+                window.entranceMarker = L.circleMarker([place.entranceLat, place.entranceLng], {
+                    radius: 7, fillColor: '#00897b', color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.95
+                }).addTo(map).bindPopup('Вход');
+            }
+        }
+ 
         // "Поехали" - закрывает окно, показывает карту с маршрутом и включает
         // режим слежения: маршрут и позиция обновляются по мере движения
         function startNavigation(id) {
@@ -500,7 +571,9 @@
             currentSelectedPlaceId = id;
  
             hidePlaceModalKeepRoute();
-            buildRoute(place.lat, place.lng, true);
+            const dest = getRouteDestination(place);
+            buildRoute(dest.lat, dest.lng, true);
+            showEntranceMarker(place);
  
             followMode = true;
             const followBtn = document.getElementById('followBtn');
@@ -518,6 +591,12 @@
             if (!place) return;
  
             window.editPhotos = place.photos ? [...place.photos] : [];
+            window.editEntranceCoords = (place.entranceLat && place.entranceLng) ? { lat: place.entranceLat, lng: place.entranceLng } : null;
+            window.editEntranceAddress = place.entranceAddress || null;
+ 
+            const entranceInitialHtml = window.editEntranceCoords
+                ? `Вход: ${window.editEntranceAddress || 'отмечен на карте'} <button type="button" onclick="clearEntrance('edit')" style="margin-left:6px; background:none; border:none; color:#d9534f; cursor:pointer; font-size:11px;">Убрать</button>`
+                : '';
  
             document.getElementById('placeDetail').innerHTML = `
                 <h3>Изменить место</h3>
@@ -539,6 +618,15 @@
                 <div class="form-group">
                     <label>Рейтинг (1-5)</label>
                     <input type="number" id="editRating" min="1" max="5" value="${place.rating}">
+                </div>
+                <div class="form-group">
+                    <label>Телефон (необязательно)</label>
+                    <input type="tel" id="editPhone" placeholder="+998 90 123 45 67" value="${place.phone || ''}">
+                </div>
+                <div class="form-group">
+                    <label>Вход в здание</label>
+                    <button type="button" class="btn btn-secondary" id="editEntranceBtn" onclick="armEntrancePicking('edit')" style="margin-top: 0;">${window.editEntranceCoords ? 'Изменить точку входа' : 'Отметить вход на карте'}</button>
+                    <div id="editEntranceText" style="font-size: 12px; color: #666; padding: 8px; background: #f5f5f5; border-radius: 4px; margin-top: 6px; display: ${window.editEntranceCoords ? 'block' : 'none'};">${entranceInitialHtml}</div>
                 </div>
                 <div class="form-group">
                     <label>Фото (до 10 штук)</label>
@@ -602,6 +690,10 @@
                 category: document.getElementById('editCategory').value,
                 description: document.getElementById('editDescription').value,
                 rating: clampRating(document.getElementById('editRating').value),
+                phone: document.getElementById('editPhone').value.trim() || null,
+                entranceLat: window.editEntranceCoords ? window.editEntranceCoords.lat : null,
+                entranceLng: window.editEntranceCoords ? window.editEntranceCoords.lng : null,
+                entranceAddress: window.editEntranceAddress || null,
                 photos: (window.editPhotos && window.editPhotos.length > 0) ? window.editPhotos : null
             };
  
@@ -720,7 +812,8 @@
             if (movedEnough || timeEnough) {
                 const place = places.find(p => p.id === currentSelectedPlaceId);
                 if (place) {
-                    buildRoute(place.lat, place.lng, false);
+                    const dest = getRouteDestination(place);
+                    buildRoute(dest.lat, dest.lng, false);
                     lastRouteCalcLocation = { ...userLocation };
                     lastRouteCalcTime = now;
                 }
@@ -766,10 +859,17 @@
             }
  
             map.on('click', e => {
+                // Если активирован режим выбора точки входа - обрабатываем отдельно
+                if (mapPickMode) {
+                    handleEntrancePick(e.latlng.lat, e.latlng.lng);
+                    return;
+                }
+ 
                 selectedCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
                 selectedAddress = null;
                 document.getElementById('coordinatesDisplay').style.display = 'block';
                 document.getElementById('coordText').innerHTML = '<span class="address-loading">Определяю адрес...</span>';
+                document.getElementById('entranceBlock').style.display = 'block';
                 document.getElementById('submitBtn').disabled = false;
                 document.getElementById('submitBtn').textContent = 'Добавить место';
  
@@ -778,6 +878,55 @@
                     document.getElementById('coordText').textContent = address;
                 });
             });
+        }
+ 
+        // ===== Точка входа (как отметки входа на Яндекс.Картах) =====
+        let mapPickMode = null; // null | 'form' | 'edit'
+ 
+        function armEntrancePicking(context) {
+            mapPickMode = context;
+            const btnId = context === 'form' ? 'entranceBtn' : 'editEntranceBtn';
+            const btn = document.getElementById(btnId);
+            if (btn) btn.textContent = 'Кликни на карте...';
+        }
+ 
+        function handleEntrancePick(lat, lng) {
+            const context = mapPickMode;
+            mapPickMode = null;
+ 
+            reverseGeocode(lat, lng).then(address => {
+                if (context === 'form') {
+                    selectedEntranceCoords = { lat, lng };
+                    selectedEntranceAddress = address;
+                    const btn = document.getElementById('entranceBtn');
+                    if (btn) btn.textContent = 'Изменить точку входа';
+                    const textEl = document.getElementById('entranceText');
+                    textEl.style.display = 'block';
+                    textEl.innerHTML = `Вход: ${address} <button type="button" onclick="clearEntrance('form')" style="margin-left:6px; background:none; border:none; color:#d9534f; cursor:pointer; font-size:11px;">Убрать</button>`;
+                } else if (context === 'edit') {
+                    window.editEntranceCoords = { lat, lng };
+                    window.editEntranceAddress = address;
+                    const btn = document.getElementById('editEntranceBtn');
+                    if (btn) btn.textContent = 'Изменить точку входа';
+                    const textEl = document.getElementById('editEntranceText');
+                    textEl.style.display = 'block';
+                    textEl.innerHTML = `Вход: ${address} <button type="button" onclick="clearEntrance('edit')" style="margin-left:6px; background:none; border:none; color:#d9534f; cursor:pointer; font-size:11px;">Убрать</button>`;
+                }
+            });
+        }
+ 
+        function clearEntrance(context) {
+            if (context === 'form') {
+                selectedEntranceCoords = null;
+                selectedEntranceAddress = null;
+                document.getElementById('entranceBtn').textContent = 'Отметить вход на карте';
+                document.getElementById('entranceText').style.display = 'none';
+            } else if (context === 'edit') {
+                window.editEntranceCoords = null;
+                window.editEntranceAddress = null;
+                document.getElementById('editEntranceBtn').textContent = 'Отметить вход на карте';
+                document.getElementById('editEntranceText').style.display = 'none';
+            }
         }
  
         async function reverseGeocode(lat, lng) {
@@ -934,6 +1083,10 @@
                 lat: selectedCoords.lat,
                 lng: selectedCoords.lng,
                 address: selectedAddress || null,
+                phone: document.getElementById('formPhone').value.trim() || null,
+                entranceLat: selectedEntranceCoords ? selectedEntranceCoords.lat : null,
+                entranceLng: selectedEntranceCoords ? selectedEntranceCoords.lng : null,
+                entranceAddress: selectedEntranceAddress || null,
                 photos: selectedPhotos.length > 0 ? selectedPhotos : null,
                 rating: clampRating(document.getElementById('formRating').value)
             };
@@ -941,12 +1094,17 @@
             e.target.reset();
             document.getElementById('formRating').value = 5;
             document.getElementById('coordinatesDisplay').style.display = 'none';
+            document.getElementById('entranceBlock').style.display = 'none';
+            document.getElementById('entranceText').style.display = 'none';
+            document.getElementById('entranceBtn').textContent = 'Отметить вход на карте';
             document.getElementById('photoThumbs').innerHTML = '';
             document.getElementById('photoCount').textContent = '';
             document.getElementById('submitBtn').disabled = true;
             document.getElementById('submitBtn').textContent = 'Кликни на карте';
             selectedCoords = null;
             selectedAddress = null;
+            selectedEntranceCoords = null;
+            selectedEntranceAddress = null;
             selectedPhotos = [];
             alert('Место добавлено');
         });
